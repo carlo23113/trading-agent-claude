@@ -128,6 +128,32 @@
         "tags": ["auth"]
       }
     },
+    "/api/v1/accounts": {
+      "get": {
+        "operationId": "AccountsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/AccountDto" }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["accounts"]
+      }
+    },
     "/api/v1/accounts/{id}/status": {
       "get": {
         "operationId": "AccountsController_status",
@@ -166,6 +192,98 @@
           }
         },
         "tags": ["accounts"]
+      }
+    },
+    "/api/v1/market/bars": {
+      "get": {
+        "operationId": "MarketController_bars",
+        "parameters": [
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "tf",
+            "required": true,
+            "in": "query",
+            "schema": { "enum": ["M5", "M15", "H1", "H4", "D1"], "type": "string" }
+          },
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "schema": { "enum": ["XAUUSD"], "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/BarsDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["market"]
+      }
+    },
+    "/api/v1/market/snapshot/latest": {
+      "get": {
+        "operationId": "MarketController_latest",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "query",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/LatestMarketDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["market"]
       }
     }
   },
@@ -247,6 +365,15 @@
         },
         "required": ["code", "message", "correlationId", "details"]
       },
+      "AccountDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "mode": { "type": "string", "enum": ["BACKTEST", "PAPER", "DEMO"] },
+          "maskedAccount": { "type": "string" }
+        },
+        "required": ["id", "mode", "maskedAccount"]
+      },
       "AccountStatusDto": {
         "type": "object",
         "properties": {
@@ -259,9 +386,12 @@
           "brokerConnectivity": {
             "type": "string",
             "enum": ["UNAVAILABLE"],
-            "description": "No broker or feed exists in Phase 0"
+            "description": "No broker connection exists yet"
           },
-          "marketData": { "type": "string", "enum": ["UNAVAILABLE"] },
+          "marketData": {
+            "type": "string",
+            "enum": ["FRESH", "CLOSED", "STALE", "INCOMPLETE", "UNAVAILABLE"]
+          },
           "updatedAt": { "type": "string", "format": "date-time" }
         },
         "required": [
@@ -275,6 +405,446 @@
           "marketData",
           "updatedAt"
         ]
+      },
+      "BarsDto": {
+        "type": "object",
+        "properties": {
+          "symbol": { "type": "string", "enum": ["XAUUSD"] },
+          "timeframe": { "type": "string", "enum": ["M5", "M15", "H1", "H4", "D1"] },
+          "source": { "type": "string", "enum": ["SIMULATED"] },
+          "bars": {
+            "type": "array",
+            "items": {
+              "description": "OHLC bar. availableAt is the earliest instant a decision may use it.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schemaVersion",
+                "symbol",
+                "brokerSymbol",
+                "timeframe",
+                "openAt",
+                "closeAt",
+                "availableAt",
+                "open",
+                "high",
+                "low",
+                "close",
+                "tickVolume",
+                "spreadPoints",
+                "closed",
+                "revision",
+                "source"
+              ],
+              "properties": {
+                "schemaVersion": { "type": "string", "const": "1.0" },
+                "symbol": {
+                  "type": "string",
+                  "enum": ["XAUUSD"],
+                  "description": "Canonical instrument allowlist"
+                },
+                "brokerSymbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "Broker-specific alias"
+                },
+                "timeframe": { "type": "string", "enum": ["M5", "M15", "H1", "H4", "D1"] },
+                "openAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                  "description": "UTC instant, RFC 3339 with Z suffix"
+                },
+                "closeAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                  "description": "UTC instant, RFC 3339 with Z suffix"
+                },
+                "availableAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                  "description": "UTC instant, RFC 3339 with Z suffix"
+                },
+                "open": {
+                  "type": "string",
+                  "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                  "description": "Positive decimal string; never a binary float"
+                },
+                "high": {
+                  "type": "string",
+                  "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                  "description": "Positive decimal string; never a binary float"
+                },
+                "low": {
+                  "type": "string",
+                  "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                  "description": "Positive decimal string; never a binary float"
+                },
+                "close": {
+                  "type": "string",
+                  "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                  "description": "Positive decimal string; never a binary float"
+                },
+                "tickVolume": { "type": "integer", "minimum": 0 },
+                "spreadPoints": { "type": "integer", "minimum": 0 },
+                "closed": { "type": "boolean" },
+                "revision": { "type": "integer", "minimum": 0 },
+                "source": {
+                  "type": "string",
+                  "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+                  "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+                }
+              }
+            }
+          },
+          "missing": {
+            "description": "Opens of closed bars that should exist but do not. Closed-market time is excluded.",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["symbol", "timeframe", "source", "bars", "missing"]
+      },
+      "MarketHealthDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["FRESH", "CLOSED", "STALE", "INCOMPLETE", "UNAVAILABLE"]
+          },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "marketOpen": { "type": "boolean" },
+          "quoteAgeMs": { "type": "integer", "nullable": true },
+          "missingBars": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["M5", "M15", "H1", "H4", "D1"],
+            "properties": {
+              "M5": { "type": "integer" },
+              "M15": { "type": "integer" },
+              "H1": { "type": "integer" },
+              "H4": { "type": "integer" },
+              "D1": { "type": "integer" }
+            }
+          }
+        },
+        "required": ["status", "reasons", "marketOpen", "quoteAgeMs"]
+      },
+      "LatestMarketDto": {
+        "type": "object",
+        "properties": {
+          "accountId": { "type": "string", "format": "uuid" },
+          "servedAt": { "type": "string", "format": "date-time" },
+          "health": { "$ref": "#/components/schemas/MarketHealthDto" },
+          "instrument": {
+            "anyOf": [
+              {
+                "description": "Broker-reported instrument specification. Never hard-code these values.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "schemaVersion",
+                  "symbol",
+                  "brokerSymbol",
+                  "digits",
+                  "point",
+                  "tickSize",
+                  "tickValue",
+                  "contractSize",
+                  "volumeMin",
+                  "volumeMax",
+                  "volumeStep",
+                  "stopsLevelPoints",
+                  "freezeLevelPoints",
+                  "fillingModes",
+                  "allowedOperations",
+                  "marginCurrency",
+                  "profitCurrency",
+                  "version",
+                  "capturedAt",
+                  "source"
+                ],
+                "properties": {
+                  "schemaVersion": { "type": "string", "const": "1.0" },
+                  "symbol": {
+                    "type": "string",
+                    "enum": ["XAUUSD"],
+                    "description": "Canonical instrument allowlist"
+                  },
+                  "brokerSymbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Broker-specific alias"
+                  },
+                  "digits": { "type": "integer", "minimum": 0, "maximum": 10 },
+                  "point": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "tickSize": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "tickValue": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "contractSize": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "volumeMin": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "volumeMax": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "volumeStep": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "stopsLevelPoints": { "type": "integer", "minimum": 0 },
+                  "freezeLevelPoints": { "type": "integer", "minimum": 0 },
+                  "fillingModes": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["FOK", "IOC", "RETURN"] },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "allowedOperations": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["BUY", "SELL", "CLOSE"] },
+                    "uniqueItems": true
+                  },
+                  "marginCurrency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                  "profitCurrency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                  "version": { "type": "integer", "minimum": 1 },
+                  "capturedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                    "description": "UTC instant, RFC 3339 with Z suffix"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+                    "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "description": "Executable two-sided quote. bid < ask is enforced semantically.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "schemaVersion",
+                  "id",
+                  "symbol",
+                  "brokerSymbol",
+                  "bid",
+                  "ask",
+                  "brokerAt",
+                  "receivedAt",
+                  "sequence",
+                  "source"
+                ],
+                "properties": {
+                  "schemaVersion": { "type": "string", "const": "1.0" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "symbol": {
+                    "type": "string",
+                    "enum": ["XAUUSD"],
+                    "description": "Canonical instrument allowlist"
+                  },
+                  "brokerSymbol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Broker-specific alias"
+                  },
+                  "bid": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "ask": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "brokerAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                    "description": "UTC instant, RFC 3339 with Z suffix"
+                  },
+                  "receivedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                    "description": "UTC instant, RFC 3339 with Z suffix"
+                  },
+                  "sequence": { "type": "integer", "minimum": 0 },
+                  "source": {
+                    "type": "string",
+                    "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+                    "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "description": "Immutable decision input. Every reference must satisfy availableAt <= asOf.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "schemaVersion",
+                  "id",
+                  "symbol",
+                  "asOf",
+                  "quoteId",
+                  "instrumentVersion",
+                  "bars",
+                  "featureVersion",
+                  "features",
+                  "regime",
+                  "macroSnapshotId",
+                  "missingFields",
+                  "status",
+                  "contentHash",
+                  "source"
+                ],
+                "properties": {
+                  "schemaVersion": { "type": "string", "const": "1.0" },
+                  "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "symbol": {
+                    "type": "string",
+                    "enum": ["XAUUSD"],
+                    "description": "Canonical instrument allowlist"
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                    "description": "UTC instant, RFC 3339 with Z suffix"
+                  },
+                  "quoteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "instrumentVersion": { "type": "integer", "minimum": 1 },
+                  "bars": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "timeframe",
+                        "fromOpenAt",
+                        "toCloseAt",
+                        "count",
+                        "latestAvailableAt",
+                        "contentHash"
+                      ],
+                      "properties": {
+                        "timeframe": { "type": "string", "enum": ["M5", "M15", "H1", "H4", "D1"] },
+                        "fromOpenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                          "description": "UTC instant, RFC 3339 with Z suffix"
+                        },
+                        "toCloseAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                          "description": "UTC instant, RFC 3339 with Z suffix"
+                        },
+                        "count": { "type": "integer", "minimum": 1 },
+                        "latestAvailableAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                          "description": "UTC instant, RFC 3339 with Z suffix"
+                        },
+                        "contentHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                      }
+                    },
+                    "description": "One contiguous window per timeframe. contentHash pins the exact bars and revisions."
+                  },
+                  "featureVersion": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "features": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["name", "version", "value", "availableAt"],
+                      "properties": {
+                        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+                        "version": { "type": "string", "minLength": 1, "maxLength": 128 },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                              "description": "Signed decimal string"
+                            },
+                            { "type": "null" }
+                          ]
+                        },
+                        "availableAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                          "description": "UTC instant, RFC 3339 with Z suffix"
+                        }
+                      }
+                    }
+                  },
+                  "regime": { "type": "string", "enum": ["TREND", "RANGE", "UNKNOWN"] },
+                  "macroSnapshotId": {
+                    "anyOf": [
+                      { "type": "string", "minLength": 1, "maxLength": 128 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "missingFields": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+                  },
+                  "status": { "type": "string", "enum": ["FRESH", "STALE", "INCOMPLETE"] },
+                  "contentHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                  "source": {
+                    "type": "string",
+                    "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+                    "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+                  }
+                }
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["accountId", "servedAt", "health", "instrument", "quote", "snapshot"]
       }
     }
   }

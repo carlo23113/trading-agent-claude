@@ -56,6 +56,16 @@ const schema = z.object({
   WEB_ORIGIN: url('http:', 'https:'),
   SESSION_SECRET: z.string().min(32, 'must be at least 32 characters; run `pnpm env:init`'),
   SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(480),
+  MARKET_BROKER_ALIASES: z
+    .string()
+    .transform((v) => v.split(',').map((alias) => alias.trim()))
+    .refine((v) => v.every((alias) => /^[\w.#+-]{1,64}$/.test(alias)), 'must list broker symbols'),
+  MARKET_QUOTE_POLL_MS: z.coerce.number().int().min(250).max(60_000),
+  MARKET_MAX_QUOTE_AGE_MS: z.coerce.number().int().min(500).max(60_000),
+  MARKET_BAR_GRACE_MS: z.coerce.number().int().min(1000).max(240_000),
+  MARKET_MAX_CLOCK_SKEW_MS: z.coerce.number().int().min(0).max(10_000),
+  MARKET_QUOTE_RETENTION_HOURS: z.coerce.number().int().min(1).max(8760),
+  SIMULATOR_SEED: z.coerce.number().int().min(1).max(2_147_483_647),
   MT5_BRIDGE_BASE_URL: blankable,
   MT5_EXPECTED_DEMO_ACCOUNT: blankable,
   MT5_EXPECTED_DEMO_SERVER: blankable,
@@ -82,6 +92,15 @@ export interface AppConfig {
   sessionSecret: string;
   sessionTtlMinutes: number;
   secureCookies: boolean;
+  market: {
+    /** Names the origin. Changing the seed changes the feed, so histories never mix. */
+    feedId: string;
+    simulatorSeed: number;
+    brokerAliases: string[];
+    quotePollMs: number;
+    quoteRetentionHours: number;
+    limits: { maxQuoteAgeMs: number; barGraceMs: number; maxClockSkewMs: number };
+  };
 }
 
 /** Validates the environment and resolves the effective mode. Any doubt is an error. */
@@ -108,6 +127,10 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     issues.push('EXECUTION_ADAPTER: MT5 is not implemented in this release; use SIMULATOR');
   if (e.MARKET_DATA_ADAPTER === 'MT5')
     issues.push('MARKET_DATA_ADAPTER: MT5 is not implemented in this release; use FIXTURE');
+
+  // Otherwise every quote would be judged stale before the next one could arrive.
+  if (e.MARKET_QUOTE_POLL_MS >= e.MARKET_MAX_QUOTE_AGE_MS)
+    issues.push('MARKET_QUOTE_POLL_MS: must be shorter than MARKET_MAX_QUOTE_AGE_MS');
 
   const deployed = e.APP_ENV === 'staging' || e.APP_ENV === 'production';
   if (deployed) {
@@ -140,5 +163,17 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     sessionSecret: e.SESSION_SECRET,
     sessionTtlMinutes: e.SESSION_TTL_MINUTES,
     secureCookies: new URL(e.WEB_ORIGIN).protocol === 'https:',
+    market: {
+      feedId: `simulator-${e.SIMULATOR_SEED}`,
+      simulatorSeed: e.SIMULATOR_SEED,
+      brokerAliases: e.MARKET_BROKER_ALIASES,
+      quotePollMs: e.MARKET_QUOTE_POLL_MS,
+      quoteRetentionHours: e.MARKET_QUOTE_RETENTION_HOURS,
+      limits: {
+        maxQuoteAgeMs: e.MARKET_MAX_QUOTE_AGE_MS,
+        barGraceMs: e.MARKET_BAR_GRACE_MS,
+        maxClockSkewMs: e.MARKET_MAX_CLOCK_SKEW_MS,
+      },
+    },
   };
 }

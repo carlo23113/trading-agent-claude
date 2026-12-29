@@ -9,6 +9,7 @@ const files = [
   'packages/contracts/src/generated/schemas.ts',
   'packages/contracts/src/generated/api.ts',
   'services/analysis/app/models/contracts.py',
+  'services/mt5-bridge/app/models/contracts.py',
   'docs/api/openapi.json',
 ];
 const dir = mkdtempSync(join(tmpdir(), 'xau-contracts-'));

@@ -3,11 +3,18 @@ import { hash } from 'argon2';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { createPrisma } from '../../src/common/prisma.js';
-import { testConfig, testDatabaseUrl } from './env.js';
+import { loadConfig } from '@xau/config';
+import { parseContract } from '@xau/contracts';
+import { createPrisma, MarketStore } from '@xau/db';
+import { testEnv } from '@xau/db/testing';
+import { barOpen, DURATION, HOUR, iso, SimulatedMarketSource } from '@xau/trading-domain';
 
-const prisma = createPrisma(testDatabaseUrl);
+// Port 9 is the discard port: analysis is deliberately down in these tests.
+const testConfig = (over: Record<string, string> = {}) =>
+  loadConfig({ ...testEnv('xauusd_test'), ANALYSIS_BASE_URL: 'http://127.0.0.1:9', ...over });
+
 const config = testConfig();
+const prisma = createPrisma(config.databaseUrl);
 const PASSWORD = 'correct horse battery';
 let passwordHash: string;
 let app: INestApplication;
@@ -21,17 +28,17 @@ const start = async (cfg = config) => {
 };
 const reset = () =>
   prisma.$executeRawUnsafe(
-    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users CASCADE',
+    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
-const createAccount = (owner: string, identifier: string) =>
+const createAccount = (owner: string, identifier: string, mode: 'PAPER' | 'DEMO' = 'PAPER') =>
   prisma.brokerAccount.create({
     data: {
       ownerId: owner,
-      mode: 'PAPER',
+      mode,
       brokerServer: 'simulator',
       accountIdentifier: identifier,
       currency: 'USD',
-      expectedTradeMode: 'SIMULATED',
+      expectedTradeMode: mode === 'DEMO' ? 'DEMO' : 'SIMULATED',
       control: { create: {} },
     },
   });
@@ -168,6 +175,91 @@ describe('account status', () => {
     await get(foreign.id).expect(404);
     await get('not-a-uuid').expect(422);
     await request(app.getHttpServer()).get(`/api/v1/accounts/${accountId}/status`).expect(401);
+  });
+});
+
+describe('market', () => {
+  let cookie: string;
+  const store = new MarketStore(prisma, { id: config.market.feedId, source: 'SIMULATED' });
+  const source = new SimulatedMarketSource({ now: Date.now });
+  const get = (path: string) =>
+    request(app.getHttpServer()).get(`/api/v1/${path}`).set('Cookie', cookie);
+  const latest = (id = accountId) => get(`market/snapshot/latest?accountId=${id}`);
+  const barsUrl = (over: Record<string, string> = {}) =>
+    `market/bars?${new URLSearchParams({
+      symbol: 'XAUUSD',
+      tf: 'M5',
+      from: '2026-12-02T12:00:00Z',
+      to: '2026-12-02T13:00:00Z',
+      ...over,
+    })}`;
+
+  beforeEach(async () => {
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+    await store.register();
+  });
+
+  it('is UNAVAILABLE, not an error, before any data exists', async () => {
+    const { body } = await latest().expect(200);
+    expect(body).toMatchObject({ quote: null, snapshot: null, health: { status: 'UNAVAILABLE' } });
+  });
+  it('returns the stored quote, and calls it stale once it is too old', async () => {
+    await store.saveInstrument(await source.getInstrument('XAUUSD'));
+    const quote = await source.getQuote('XAUUSD');
+    const old = iso(Date.parse(quote.brokerAt) - 60_000);
+    await store.saveQuote({ ...quote, brokerAt: old });
+    const { body } = await latest().expect(200);
+    expect(parseContract('Quote', body.quote).bid).toBe(quote.bid);
+    expect(body.health.quoteAgeMs).toBeGreaterThan(60_000);
+    expect(body.health.status).not.toBe('FRESH');
+  });
+  it('never shows simulated prices for a DEMO account', async () => {
+    await store.saveInstrument(await source.getInstrument('XAUUSD'));
+    await store.saveQuote(await source.getQuote('XAUUSD'));
+    const demo = await createAccount(ownerId, 'D-1', 'DEMO');
+    const { body } = await latest(demo.id).expect(200);
+    expect(body).toMatchObject({ quote: null, health: { status: 'UNAVAILABLE' } });
+  });
+  it('returns labelled closed bars and names the missing ones', async () => {
+    await store.saveInstrument(await source.getInstrument('XAUUSD'));
+    const bars = await source.getBars(
+      'XAUUSD',
+      'M5',
+      '2026-12-02T12:00:00Z',
+      '2026-12-02T13:00:00Z',
+    );
+    const [lost] = bars.splice(4, 1);
+    await store.saveBars('M5', bars);
+    const { body } = await get(barsUrl()).expect(200);
+    expect(body.source).toBe('SIMULATED');
+    expect(body.bars).toEqual(bars);
+    expect(body.missing).toEqual([lost!.openAt]);
+  });
+  it('does not report the forming bar as missing', async () => {
+    const open = barOpen(Date.now(), 'H1');
+    const { body } = await get(
+      barsUrl({ tf: 'H1', from: iso(open - HOUR), to: iso(open + DURATION.H1) }),
+    ).expect(200);
+    expect(body.missing).not.toContain(iso(open));
+  });
+  it.each<[string, Record<string, string>]>([
+    ['unlisted symbol', { symbol: 'EURUSD' }],
+    ['unknown timeframe', { tf: 'M1' }],
+    ['reversed range', { to: '2026-12-01T00:00:00Z' }],
+    ['oversized range', { from: '2026-01-01T00:00:00Z' }],
+    ['time without zone', { from: '2026-12-02T12:00:00' }],
+    ['unknown parameter', { limit: '5' }],
+  ])('rejects %s', async (_label, over) => {
+    await get(barsUrl(over)).expect(422);
+  });
+  it('requires a session, and hides accounts of other owners', async () => {
+    await request(app.getHttpServer()).get(`/api/v1/${barsUrl()}`).expect(401);
+    const other = await prisma.user.create({ data: { email: 'c@example.test', passwordHash } });
+    const foreign = await createAccount(other.id, 'SIM-3');
+    await latest(foreign.id).expect(404);
+    expect((await get('accounts').expect(200)).body.map((a: { id: string }) => a.id)).toEqual([
+      accountId,
+    ]);
   });
 });
 

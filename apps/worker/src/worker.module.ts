@@ -5,29 +5,72 @@ import {
   Module,
   type DynamicModule,
   type OnApplicationBootstrap,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { AppConfig } from '@xau/config';
-import { Redis } from 'ioredis';
+import { createPrisma, MarketStore, type Feed } from '@xau/db';
+import { SimulatedMarketSource } from '@xau/trading-domain';
+import { MarketIngestor } from './market-ingestor.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-/** Phase 0 worker: validates configuration and holds a Redis connection. It runs no jobs. */
+/** Polls the feed. Failures are recorded and retried on the next tick; nothing here can trade. */
 @Injectable()
-export class WorkerService implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly logger = new Logger(WorkerService.name);
-  private readonly redis: Redis;
+export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(MarketWorker.name);
+  private readonly prisma;
+  private readonly ingestor: MarketIngestor;
+  private stopping = false;
+  private wake: () => void = () => undefined;
+  private loop: Promise<void> = Promise.resolve();
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
-    this.redis = new Redis(config.redisUrl, { lazyConnect: true, connectTimeout: 2000 });
-    this.redis.on('error', (e: Error) => this.logger.warn(`Redis unavailable: ${e.message}`));
+    const { market } = config;
+    const feed: Feed = { id: market.feedId, source: 'SIMULATED' };
+    this.prisma = createPrisma(config.databaseUrl);
+    this.ingestor = new MarketIngestor({
+      source: new SimulatedMarketSource({ now: Date.now, seed: market.simulatorSeed }),
+      store: new MarketStore(this.prisma, feed),
+      feed,
+      brokerAliases: market.brokerAliases,
+      limits: market.limits,
+      quoteRetentionHours: market.quoteRetentionHours,
+      now: Date.now,
+    });
   }
-  async onApplicationBootstrap(): Promise<void> {
-    await this.redis.connect();
-    this.logger.log(`Worker idle: mode=${this.config.effectiveMode} entries=PAUSED jobs=none`);
+
+  onApplicationBootstrap(): void {
+    this.logger.log(
+      `Ingesting ${this.config.market.feedId} (SIMULATED): mode=${this.config.effectiveMode}`,
+    );
+    this.loop = this.run();
   }
-  onModuleDestroy(): void {
-    this.redis.disconnect();
+  async onApplicationShutdown(): Promise<void> {
+    this.stopping = true;
+    this.wake();
+    await this.loop;
+    await this.prisma.$disconnect();
+  }
+
+  private async run(): Promise<void> {
+    let lastError = '';
+    while (!this.stopping) {
+      try {
+        await this.ingestor.tick();
+        if (lastError) this.logger.log('Market ingestion recovered');
+        lastError = '';
+      } catch (error) {
+        // Log a failure once, not once per second.
+        const message = error instanceof Error ? error.message : String(error);
+        if (message !== lastError) this.logger.error(`Market ingestion failed: ${message}`);
+        lastError = message;
+      }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, this.config.market.quotePollMs);
+        this.wake = () => (clearTimeout(timer), resolve());
+        if (this.stopping) this.wake();
+      });
+    }
   }
 }
 
@@ -36,7 +79,7 @@ export class WorkerModule {
   static register(config: AppConfig): DynamicModule {
     return {
       module: WorkerModule,
-      providers: [{ provide: APP_CONFIG, useValue: config }, WorkerService],
+      providers: [{ provide: APP_CONFIG, useValue: config }, MarketWorker],
     };
   }
 }

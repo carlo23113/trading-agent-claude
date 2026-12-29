@@ -71,6 +71,11 @@ describe('strictness', () => {
       expect.not.objectContaining({ message: expect.stringContaining('short-secret') }),
     );
   });
+  it('requires explicit freshness limits and a poll faster than the limit', () => {
+    expect(() => loadConfig(env({ MARKET_MAX_QUOTE_AGE_MS: undefined }))).toThrow(/QUOTE_AGE/);
+    expect(() => loadConfig(env({ MARKET_QUOTE_POLL_MS: '3000' }))).toThrow(/must be shorter/);
+    expect(() => loadConfig(env({ MARKET_BROKER_ALIASES: '' }))).toThrow(/ALIASES/);
+  });
   it('rejects unknown time zones', () => {
     expect(() => loadConfig(env({ DISPLAY_TIMEZONE: 'Asia/Nowhere' }))).toThrow(/IANA/);
   });

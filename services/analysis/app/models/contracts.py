@@ -368,28 +368,29 @@ class Bar1(BaseModel):
         frozen=True,
     )
     timeframe: Literal["M5", "M15", "H1", "H4", "D1"]
-    openAt: Annotated[
+    fromOpenAt: Annotated[
         str,
         Field(
             description="UTC instant, RFC 3339 with Z suffix",
             pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
         ),
     ]
-    closeAt: Annotated[
+    toCloseAt: Annotated[
         str,
         Field(
             description="UTC instant, RFC 3339 with Z suffix",
             pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
         ),
     ]
-    availableAt: Annotated[
+    count: Annotated[int, Field(ge=1)]
+    latestAvailableAt: Annotated[
         str,
         Field(
             description="UTC instant, RFC 3339 with Z suffix",
             pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
         ),
     ]
-    revision: Annotated[int, Field(ge=0)]
+    contentHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
 
 
 class Feature(BaseModel):
@@ -426,7 +427,12 @@ class MarketSnapshot(BaseModel):
     ]
     quoteId: Annotated[str, Field(max_length=128, min_length=1)]
     instrumentVersion: Annotated[int, Field(ge=1)]
-    bars: list[Bar1]
+    bars: Annotated[
+        list[Bar1],
+        Field(
+            description="One contiguous window per timeframe. contentHash pins the exact bars and revisions."
+        ),
+    ]
     featureVersion: Annotated[str, Field(max_length=128, min_length=1)]
     features: list[Feature]
     regime: Literal["TREND", "RANGE", "UNKNOWN"]

@@ -1,0 +1,224 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  VIEWER
+  REVIEWER
+}
+
+/// LIVE is deliberately absent: a live account or control row cannot be stored.
+enum TradingMode {
+  BACKTEST
+  PAPER
+  DEMO
+}
+
+enum BrokerTradeMode {
+  SIMULATED
+  DEMO
+}
+
+enum RunState {
+  PAUSED
+  RUNNING
+  HALTED
+}
+
+model User {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  email        String          @unique
+  passwordHash String          @map("password_hash")
+  role         Role            @default(VIEWER)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  disabledAt   DateTime?       @map("disabled_at") @db.Timestamptz(6)
+  sessions     Session[]
+  accounts     BrokerAccount[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// HMAC-SHA256 of the cookie token; the token itself is never stored.
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model BrokerAccount {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  ownerId           String          @map("owner_id") @db.Uuid
+  mode              TradingMode
+  brokerServer      String          @map("broker_server")
+  accountIdentifier String          @map("account_identifier")
+  currency          String          @db.Char(3)
+  expectedTradeMode BrokerTradeMode @map("expected_trade_mode")
+  enabled           Boolean         @default(false)
+  /// Opaque reference only. Credentials are never stored here.
+  credentialRef     String?         @map("credential_ref")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  owner             User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  control           ControlState?
+
+  @@unique([brokerServer, accountIdentifier])
+  @@unique([id, mode])
+  @@map("broker_accounts")
+}
+
+model ControlState {
+  accountId String        @id @map("account_id") @db.Uuid
+  mode      TradingMode
+  status    RunState      @default(PAUSED)
+  stopEpoch Int           @default(0) @map("stop_epoch")
+  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Composite key: the control row cannot claim a different mode from its account.
+  account   BrokerAccount @relation(fields: [accountId, mode], references: [id, mode], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([accountId, mode])
+  @@map("control_state")
+}
+
+model AuditEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id")
+  accountId     String?  @map("account_id") @db.Uuid
+  eventType     String   @map("event_type")
+  entityId      String?  @map("entity_id")
+  correlationId String?  @map("correlation_id")
+  details       Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accountId, createdAt])
+  @@map("audit_events")
+}
+
+enum DataSource {
+  SIMULATED
+  DEMO_BROKER
+}
+
+enum Timeframe {
+  M5
+  M15
+  H1
+  H4
+  D1
+}
+
+enum SnapshotStatus {
+  FRESH
+  STALE
+  INCOMPLETE
+}
+
+/// One stream of prices from one origin. Data from different feeds is never mixed.
+model MarketFeed {
+  id            String           @id
+  source        DataSource
+  lastSuccessAt DateTime?        @map("last_success_at") @db.Timestamptz(6)
+  lastFailureAt DateTime?        @map("last_failure_at") @db.Timestamptz(6)
+  lastError     String?          @map("last_error")
+  specs         InstrumentSpec[]
+  bars          Bar[]
+  quotes        Quote[]
+  snapshots     MarketSnapshot[]
+
+  @@map("market_feeds")
+}
+
+model InstrumentSpec {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  feedId       String           @map("feed_id")
+  symbol       String           @map("canonical_symbol")
+  brokerSymbol String           @map("broker_symbol")
+  version      Int
+  /// The full Instrument contract.
+  spec         Json
+  capturedAt   DateTime         @map("captured_at") @db.Timestamptz(6)
+  feed         MarketFeed       @relation(fields: [feedId], references: [id], onDelete: Restrict)
+  snapshots    MarketSnapshot[]
+
+  @@unique([feedId, symbol, version])
+  @@map("instrument_specs")
+}
+
+/// Closed bars only. A correction from the broker is a new revision, never an update.
+model Bar {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  feedId       String     @map("feed_id")
+  symbol       String
+  brokerSymbol String     @map("broker_symbol")
+  timeframe    Timeframe  @map("tf")
+  openAt       DateTime   @map("open_at") @db.Timestamptz(6)
+  closeAt      DateTime   @map("close_at") @db.Timestamptz(6)
+  availableAt  DateTime   @map("available_at") @db.Timestamptz(6)
+  open         Decimal    @db.Decimal(24, 10)
+  high         Decimal    @db.Decimal(24, 10)
+  low          Decimal    @db.Decimal(24, 10)
+  close        Decimal    @db.Decimal(24, 10)
+  tickVolume   Int        @map("tick_volume")
+  spreadPoints Int        @map("spread_points")
+  revision     Int        @default(0)
+  recordedAt   DateTime   @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  feed         MarketFeed @relation(fields: [feedId], references: [id], onDelete: Restrict)
+
+  @@unique([feedId, symbol, timeframe, openAt, revision])
+  @@map("bars")
+}
+
+model Quote {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  feedId       String           @map("feed_id")
+  symbol       String
+  brokerSymbol String           @map("broker_symbol")
+  bid          Decimal          @db.Decimal(24, 10)
+  ask          Decimal          @db.Decimal(24, 10)
+  brokerAt     DateTime         @map("broker_at") @db.Timestamptz(6)
+  receivedAt   DateTime         @map("received_at") @db.Timestamptz(6)
+  sequence     BigInt
+  feed         MarketFeed       @relation(fields: [feedId], references: [id], onDelete: Restrict)
+  snapshots    MarketSnapshot[]
+
+  @@unique([feedId, symbol, sequence])
+  @@index([feedId, symbol, brokerAt(sort: Desc)])
+  @@index([receivedAt])
+  @@map("quotes")
+}
+
+model MarketSnapshot {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  feedId         String         @map("feed_id")
+  symbol         String
+  asOf           DateTime       @map("as_of") @db.Timestamptz(6)
+  /// Close of the M5 bar this snapshot was taken for; at most one snapshot per bar.
+  triggerCloseAt DateTime       @map("trigger_close_at") @db.Timestamptz(6)
+  specId         String         @map("spec_id") @db.Uuid
+  quoteId        String         @map("quote_id") @db.Uuid
+  featureVersion String         @map("feature_version")
+  status         SnapshotStatus
+  /// The full MarketSnapshot contract.
+  document       Json
+  contentHash    String         @map("content_hash")
+  feed           MarketFeed     @relation(fields: [feedId], references: [id], onDelete: Restrict)
+  spec           InstrumentSpec @relation(fields: [specId], references: [id], onDelete: Restrict)
+  quote          Quote          @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+
+  @@unique([feedId, symbol, triggerCloseAt])
+  @@index([quoteId])
+  @@map("market_snapshots")
+}

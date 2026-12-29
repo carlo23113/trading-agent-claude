@@ -8,24 +8,11 @@
   "bars": [
     {
       "timeframe": "M5",
-      "openAt": "2026-12-01T13:50:00Z",
-      "closeAt": "2026-12-01T13:55:00Z",
-      "availableAt": "2026-12-01T13:55:00Z",
-      "revision": 0
-    },
-    {
-      "timeframe": "M5",
-      "openAt": "2026-12-01T13:55:00Z",
-      "closeAt": "2026-12-01T14:00:00Z",
-      "availableAt": "2026-12-01T14:00:00Z",
-      "revision": 0
-    },
-    {
-      "timeframe": "M5",
-      "openAt": "2026-12-01T14:00:00Z",
-      "closeAt": "2026-12-01T14:05:00Z",
-      "availableAt": "2026-12-01T14:05:00Z",
-      "revision": 0
+      "fromOpenAt": "2026-12-01T13:50:00Z",
+      "toCloseAt": "2026-12-01T14:05:00Z",
+      "count": 3,
+      "latestAvailableAt": "2026-12-01T14:05:00Z",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
   "featureVersion": "0.0.0",

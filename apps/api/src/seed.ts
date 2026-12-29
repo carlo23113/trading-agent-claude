@@ -1,7 +1,7 @@
 import { hash } from 'argon2';
 import { existsSync } from 'node:fs';
 import { loadConfig } from '@xau/config';
-import { createPrisma } from './common/prisma.js';
+import { createPrisma } from '@xau/db';
 
 const envFile = new URL('../../../.env', import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);

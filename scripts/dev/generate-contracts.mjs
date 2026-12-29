@@ -1,7 +1,7 @@
 // JSON Schema -> TypeScript types, embedded TS schemas, and Pydantic models; Nest -> OpenAPI -> TS.
 // Usage: node scripts/dev/generate-contracts.mjs [outputRoot]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'json-schema-to-typescript';
@@ -48,13 +48,17 @@ export type ContractName = keyof ContractMap;
 export const schemas: Record<ContractName, object> = { ${loaded.map(([n, s]) => `${n}: ${JSON.stringify(s)}`).join(', ')} };`,
 );
 
-const pyTarget = join(out, 'services/analysis/app/models/contracts.py');
-mkdirSync(dirname(pyTarget), { recursive: true });
+const [pyTarget, bridgeTarget] = ['analysis', 'mt5-bridge'].map((service) => {
+  const target = join(out, `services/${service}/app/models/contracts.py`);
+  mkdirSync(dirname(target), { recursive: true });
+  return target;
+});
 execFileSync(
   'uv',
   ['run', '--locked', 'python', 'scripts/generate_contracts.py', schemaDir, pyTarget],
   { cwd: join(root, 'services/analysis'), stdio: 'inherit' },
 );
+copyFileSync(pyTarget, bridgeTarget);
 
 const spec = execFileSync('pnpm', ['--silent', '--filter', '@xau/api', 'openapi'], {
   cwd: root,

@@ -1,6 +1,6 @@
 import type { AccountSnapshot, ApprovedIntent, Bar, Instrument, Quote } from '@xau/contracts';
+import type { Timeframe } from './market/time.js';
 
-export type Timeframe = Bar['timeframe'];
 export interface Money {
   amount: string;
   currency: string;

@@ -1,6 +1,6 @@
 # 0001: Architecture and Phase 0 decisions
 
-Status: accepted for Phase 0, 30 December 2026. The operator has not yet reviewed the deviations.
+Status: accepted for Phase 0, 30 December 2026. The operator approved Nuxt 4 the same day.
 
 ## Structure
 
@@ -43,8 +43,7 @@ nullability and the snapshot's feature layout are choices made here.
 | Ports 5432 and 6379          | 5442 and 6389           | Avoids clashing with other local databases                      |
 | No API port given            | API on 4000             | One had to be chosen                                            |
 | `cp .env.example .env`       | `pnpm env:init`         | Also generates the session secret and local owner password      |
-| `numeric(24,10)` amounts     | None yet                | No Phase 0 table stores money                                   |
-| All tables in section 11     | Five                    | Each table arrives with the phase that uses it                  |
+| All tables in section 11     | Added phase by phase    | Each table arrives with the phase that uses it                  |
 | Idempotency key on mutations | Not on login and logout | Required from the first trading mutation onward                 |
 
 TypeScript 6 and Prisma 7 are used instead of 7 and 8 because `typescript-eslint` does not support

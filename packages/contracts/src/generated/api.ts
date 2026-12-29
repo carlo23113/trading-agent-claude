@@ -96,6 +96,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/accounts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AccountsController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/accounts/{id}/status': {
     parameters: {
       query?: never;
@@ -104,6 +120,38 @@ export interface paths {
       cookie?: never;
     };
     get: operations['AccountsController_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/market/bars': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MarketController_bars'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/market/snapshot/latest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MarketController_latest'];
     put?: never;
     post?: never;
     delete?: never;
@@ -167,6 +215,13 @@ export interface components {
         [key: string]: unknown;
       }[];
     };
+    AccountDto: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      mode: 'BACKTEST' | 'PAPER' | 'DEMO';
+      maskedAccount: string;
+    };
     AccountStatusDto: {
       /** Format: uuid */
       accountId: string;
@@ -178,14 +233,227 @@ export interface components {
       maskedAccount: string;
       currency: string;
       /**
-       * @description No broker or feed exists in Phase 0
+       * @description No broker connection exists yet
        * @enum {string}
        */
       brokerConnectivity: 'UNAVAILABLE';
       /** @enum {string} */
-      marketData: 'UNAVAILABLE';
+      marketData: 'FRESH' | 'CLOSED' | 'STALE' | 'INCOMPLETE' | 'UNAVAILABLE';
       /** Format: date-time */
       updatedAt: string;
+    };
+    BarsDto: {
+      /** @enum {string} */
+      symbol: 'XAUUSD';
+      /** @enum {string} */
+      timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+      /** @enum {string} */
+      source: 'SIMULATED';
+      bars: {
+        /** @constant */
+        schemaVersion: '1.0';
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /** @description Broker-specific alias */
+        brokerSymbol: string;
+        /** @enum {string} */
+        timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        openAt: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        closeAt: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        availableAt: string;
+        /** @description Positive decimal string; never a binary float */
+        open: string;
+        /** @description Positive decimal string; never a binary float */
+        high: string;
+        /** @description Positive decimal string; never a binary float */
+        low: string;
+        /** @description Positive decimal string; never a binary float */
+        close: string;
+        tickVolume: number;
+        spreadPoints: number;
+        closed: boolean;
+        revision: number;
+        /**
+         * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+         * @enum {string}
+         */
+        source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+      }[];
+      /** @description Opens of closed bars that should exist but do not. Closed-market time is excluded. */
+      missing: string[];
+    };
+    MarketHealthDto: {
+      /** @enum {string} */
+      status: 'FRESH' | 'CLOSED' | 'STALE' | 'INCOMPLETE' | 'UNAVAILABLE';
+      reasons: string[];
+      marketOpen: boolean;
+      quoteAgeMs: number | null;
+      missingBars?: {
+        M5: number;
+        M15: number;
+        H1: number;
+        H4: number;
+        D1: number;
+      };
+    };
+    LatestMarketDto: {
+      /** Format: uuid */
+      accountId: string;
+      /** Format: date-time */
+      servedAt: string;
+      health: components['schemas']['MarketHealthDto'];
+      instrument: {
+        /** @constant */
+        schemaVersion: '1.0';
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /** @description Broker-specific alias */
+        brokerSymbol: string;
+        digits: number;
+        /** @description Positive decimal string; never a binary float */
+        point: string;
+        /** @description Positive decimal string; never a binary float */
+        tickSize: string;
+        /** @description Positive decimal string; never a binary float */
+        tickValue: string;
+        /** @description Positive decimal string; never a binary float */
+        contractSize: string;
+        /** @description Positive decimal string; never a binary float */
+        volumeMin: string;
+        /** @description Positive decimal string; never a binary float */
+        volumeMax: string;
+        /** @description Positive decimal string; never a binary float */
+        volumeStep: string;
+        stopsLevelPoints: number;
+        freezeLevelPoints: number;
+        fillingModes: ('FOK' | 'IOC' | 'RETURN')[];
+        allowedOperations: ('BUY' | 'SELL' | 'CLOSE')[];
+        marginCurrency: string;
+        profitCurrency: string;
+        version: number;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        capturedAt: string;
+        /**
+         * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+         * @enum {string}
+         */
+        source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+      } | null;
+      quote: {
+        /** @constant */
+        schemaVersion: '1.0';
+        id: string;
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /** @description Broker-specific alias */
+        brokerSymbol: string;
+        /** @description Positive decimal string; never a binary float */
+        bid: string;
+        /** @description Positive decimal string; never a binary float */
+        ask: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        brokerAt: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        receivedAt: string;
+        sequence: number;
+        /**
+         * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+         * @enum {string}
+         */
+        source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+      } | null;
+      snapshot: {
+        /** @constant */
+        schemaVersion: '1.0';
+        id: string;
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        asOf: string;
+        quoteId: string;
+        instrumentVersion: number;
+        /** @description One contiguous window per timeframe. contentHash pins the exact bars and revisions. */
+        bars: {
+          /** @enum {string} */
+          timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+          /**
+           * Format: date-time
+           * @description UTC instant, RFC 3339 with Z suffix
+           */
+          fromOpenAt: string;
+          /**
+           * Format: date-time
+           * @description UTC instant, RFC 3339 with Z suffix
+           */
+          toCloseAt: string;
+          count: number;
+          /**
+           * Format: date-time
+           * @description UTC instant, RFC 3339 with Z suffix
+           */
+          latestAvailableAt: string;
+          contentHash: string;
+        }[];
+        featureVersion: string;
+        features: {
+          name: string;
+          version: string;
+          value: string | null;
+          /**
+           * Format: date-time
+           * @description UTC instant, RFC 3339 with Z suffix
+           */
+          availableAt: string;
+        }[];
+        /** @enum {string} */
+        regime: 'TREND' | 'RANGE' | 'UNKNOWN';
+        macroSnapshotId: string | null;
+        missingFields: string[];
+        /** @enum {string} */
+        status: 'FRESH' | 'STALE' | 'INCOMPLETE';
+        contentHash: string;
+        /**
+         * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+         * @enum {string}
+         */
+        source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+      } | null;
     };
   };
   responses: never;
@@ -360,6 +628,33 @@ export interface operations {
       };
     };
   };
+  AccountsController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccountDto'][];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
   AccountsController_status: {
     parameters: {
       query?: never;
@@ -377,6 +672,91 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AccountStatusDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  MarketController_bars: {
+    parameters: {
+      query: {
+        to: string;
+        from: string;
+        tf: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+        symbol: 'XAUUSD';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BarsDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  MarketController_latest: {
+    parameters: {
+      query: {
+        accountId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LatestMarketDto'];
         };
       };
       401: {

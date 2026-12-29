@@ -1,0 +1,33 @@
+{
+  "name": "@xau/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@xau/contracts": "workspace:*",
+    "@xau/trading-domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "prisma": "7.10.1",
+    "typescript": "6.0.3"
+  }
+}

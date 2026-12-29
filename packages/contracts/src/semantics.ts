@@ -65,7 +65,7 @@ const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] 
 
   MarketSnapshot: (s: MarketSnapshot) => [
     ...s.bars.flatMap((b, n) =>
-      after(b.availableAt, s.asOf) || after(b.closeAt, s.asOf)
+      after(b.latestAvailableAt, s.asOf) || after(b.toCloseAt, s.asOf)
         ? [{ path: `/bars/${n}`, message: 'was not available at asOf (look-ahead)' }]
         : [],
     ),

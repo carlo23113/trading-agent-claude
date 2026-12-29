@@ -13,6 +13,8 @@ import { AuthGuard, OriginGuard } from './modules/auth/auth.guards.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { StartupPauseService } from './modules/controls/startup-pause.service.js';
 import { HealthController } from './modules/health/health.controller.js';
+import { MarketController } from './modules/market/market.controller.js';
+import { MarketService } from './modules/market/market.service.js';
 
 @Module({})
 export class AppModule {
@@ -20,7 +22,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [ThrottlerModule.forRoot([{ limit: 240, ttl: 60_000 }])],
-      controllers: [HealthController, AuthController, AccountsController],
+      controllers: [HealthController, AuthController, AccountsController, MarketController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         PrismaService,
@@ -28,6 +30,7 @@ export class AppModule {
         AuditService,
         AuthService,
         StartupPauseService,
+        MarketService,
         { provide: APP_FILTER, useClass: ErrorFilter },
         // Order matters: throttle, then origin, then session and role.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -265,21 +265,25 @@ export interface MarketSnapshot {
   asOf: string;
   quoteId: string;
   instrumentVersion: number;
+  /**
+   * One contiguous window per timeframe. contentHash pins the exact bars and revisions.
+   */
   bars: {
     timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
     /**
      * UTC instant, RFC 3339 with Z suffix
      */
-    openAt: string;
+    fromOpenAt: string;
     /**
      * UTC instant, RFC 3339 with Z suffix
      */
-    closeAt: string;
+    toCloseAt: string;
+    count: number;
     /**
      * UTC instant, RFC 3339 with Z suffix
      */
-    availableAt: string;
-    revision: number;
+    latestAvailableAt: string;
+    contentHash: string;
   }[];
   featureVersion: string;
   features: {

@@ -37,7 +37,10 @@ export default ts.config(
     files: ['**/*.ts', '**/*.vue'],
     rules: { 'no-undef': 'off' },
   },
-  { files: ['apps/web/app/pages/**'], rules: { 'vue/multi-word-component-names': 'off' } },
+  {
+    files: ['apps/web/app/{pages,layouts}/**'],
+    rules: { 'vue/multi-word-component-names': 'off' },
+  },
   {
     // The domain stays pure: no framework, storage or network imports.
     files: ['packages/trading-domain/src/**', 'packages/contracts/src/**'],

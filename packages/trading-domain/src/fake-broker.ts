@@ -17,8 +17,8 @@ import type {
   LossEstimateRequest,
   MarginEstimateRequest,
   Money,
-  Timeframe,
 } from './broker.js';
+import type { Timeframe } from './market/time.js';
 import { accountRefusals, authorizeIntent, type ControlState } from './guard.js';
 
 export type FakeOutcome = 'FILL' | 'PARTIAL' | 'REJECT' | 'TIMEOUT_AFTER_FILL' | 'TIMEOUT_NO_FILL';

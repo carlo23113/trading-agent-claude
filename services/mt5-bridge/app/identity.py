@@ -1,8 +1,8 @@
 """Demo-only identity guard.
 
 Decides from the trade mode the broker reports, never from an account name or request body.
-The MetaTrader5 package is not a dependency yet; the integers mirror its documented
-ACCOUNT_TRADE_MODE_* constants and must be re-verified against the package in Phase 1.
+The integers mirror the documented ACCOUNT_TRADE_MODE_* constants. They have not been checked
+against a real terminal; do that before the first demo connection.
 """
 
 from dataclasses import dataclass

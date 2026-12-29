@@ -5,6 +5,8 @@ import { parseEnv } from 'node:util';
 const example = parseEnv(readFileSync('.env.example', 'utf8')) as Record<string, string>;
 const databaseUrl =
   process.env['E2E_DATABASE_URL'] ?? example['DATABASE_URL']!.replace(/xauusd$/, 'xauusd_e2e_test');
+/** Exists only in the disposable e2e database. */
+export const E2E_OWNER = { email: 'e2e@example.test', password: 'e2e-only-password' };
 const [apiPort, webPort, analysisPort] = [4100, 3100, 8100];
 const env = {
   ...example,
@@ -13,6 +15,8 @@ const env = {
   SESSION_SECRET: 'e2e-tests-only'.padEnd(32, '-'),
   DATABASE_URL: databaseUrl,
   REDIS_URL: process.env['E2E_REDIS_URL'] ?? example['REDIS_URL']!,
+  SEED_OWNER_EMAIL: E2E_OWNER.email,
+  SEED_OWNER_PASSWORD: E2E_OWNER.password,
   API_PORT: String(apiPort),
   WEB_ORIGIN: `http://127.0.0.1:${webPort}`,
   ANALYSIS_BASE_URL: `http://127.0.0.1:${analysisPort}`,
@@ -27,7 +31,8 @@ export default defineConfig({
   // Never reuse a server: a stale or differently configured one would invalidate the result.
   webServer: [
     {
-      command: 'pnpm --filter @xau/api db:migrate:deploy && node apps/api/dist/main.js',
+      command:
+        'pnpm db:migrate:deploy && node apps/api/dist/seed.js && (node apps/worker/dist/main.js & exec node apps/api/dist/main.js)',
       url: `http://127.0.0.1:${apiPort}/api/v1/health`,
       env,
       reuseExistingServer: false,

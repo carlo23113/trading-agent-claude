@@ -554,30 +554,40 @@ export const schemas: Record<ContractName, object> = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['timeframe', 'openAt', 'closeAt', 'availableAt', 'revision'],
+          required: [
+            'timeframe',
+            'fromOpenAt',
+            'toCloseAt',
+            'count',
+            'latestAvailableAt',
+            'contentHash',
+          ],
           properties: {
             timeframe: { type: 'string', enum: ['M5', 'M15', 'H1', 'H4', 'D1'] },
-            openAt: {
+            fromOpenAt: {
               type: 'string',
               format: 'date-time',
               pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$',
               description: 'UTC instant, RFC 3339 with Z suffix',
             },
-            closeAt: {
+            toCloseAt: {
               type: 'string',
               format: 'date-time',
               pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$',
               description: 'UTC instant, RFC 3339 with Z suffix',
             },
-            availableAt: {
+            count: { type: 'integer', minimum: 1 },
+            latestAvailableAt: {
               type: 'string',
               format: 'date-time',
               pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$',
               description: 'UTC instant, RFC 3339 with Z suffix',
             },
-            revision: { type: 'integer', minimum: 0 },
+            contentHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           },
         },
+        description:
+          'One contiguous window per timeframe. contentHash pins the exact bars and revisions.',
       },
       featureVersion: { type: 'string', minLength: 1, maxLength: 128 },
       features: {
