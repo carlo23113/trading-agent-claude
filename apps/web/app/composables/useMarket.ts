@@ -1,7 +1,6 @@
-import type { Api } from '@xau/contracts';
+import { fetchAccountId } from '~/composables/useAccountId';
 import type { LatestMarket } from '~/utils/market';
 
-type Account = Api.components['schemas']['AccountDto'];
 const POLL_MS = 2000;
 
 /**
@@ -17,7 +16,7 @@ export function useMarket() {
 
   async function poll(): Promise<void> {
     try {
-      accountId ??= (await $fetch<Account[]>('/api/v1/accounts'))[0]?.id;
+      accountId ??= await fetchAccountId();
       latest.value = accountId
         ? await $fetch<LatestMarket>('/api/v1/market/snapshot/latest', {
             query: { accountId },

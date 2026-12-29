@@ -1,17 +1,27 @@
 import {
   parseContract,
+  type AnalysisRequest,
   type Bar,
   type Instrument,
   type MarketSnapshot,
   type Quote,
+  type StrategyEvaluation,
 } from '@xau/contracts';
-import { sameTerms, type Timeframe } from '@xau/trading-domain';
+import {
+  NO_FEATURES,
+  sameTerms,
+  windowText,
+  type MarketHealth,
+  type Timeframe,
+} from '@xau/trading-domain';
+import { createHash } from 'node:crypto';
 import type {
   Bar as BarRow,
   Prisma,
   PrismaClient,
   Quote as QuoteRow,
 } from './generated/prisma/client.js';
+import { evaluationInclude, saveEvaluations, toEvaluation } from './strategy-store.js';
 
 export interface Feed {
   id: string;
@@ -182,29 +192,93 @@ export class MarketStore {
     return new Set(rows.map((row) => row.openAt.getTime()));
   }
 
-  /** At most one snapshot exists per M5 bar; a second attempt is ignored. */
-  async saveSnapshot(
-    snapshot: MarketSnapshot,
-    triggerCloseAt: number,
-    specId: string,
-  ): Promise<boolean> {
-    const { count } = await this.prisma.marketSnapshot.createMany({
-      data: {
-        id: snapshot.id,
-        feedId: this.feed.id,
-        symbol: snapshot.symbol,
-        asOf: new Date(snapshot.asOf),
-        triggerCloseAt: new Date(triggerCloseAt),
-        specId,
-        quoteId: snapshot.quoteId,
-        featureVersion: snapshot.featureVersion,
-        status: snapshot.status,
-        document: snapshot as unknown as Prisma.InputJsonObject,
-        contentHash: snapshot.contentHash,
-      },
-      skipDuplicates: true,
+  /**
+   * At most one snapshot exists per M5 bar; a second attempt is ignored. Evaluations are saved in
+   * the same transaction, so neither exists without the other.
+   */
+  async saveSnapshot(input: {
+    snapshot: MarketSnapshot;
+    triggerCloseAt: number;
+    specId: string;
+    health: Pick<MarketHealth, 'status' | 'reasons'>;
+    evaluations: readonly StrategyEvaluation[];
+  }): Promise<boolean> {
+    const { snapshot, health } = input;
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.marketSnapshot.createMany({
+        data: {
+          id: snapshot.id,
+          feedId: this.feed.id,
+          symbol: snapshot.symbol,
+          asOf: new Date(snapshot.asOf),
+          triggerCloseAt: new Date(input.triggerCloseAt),
+          specId: input.specId,
+          quoteId: snapshot.quoteId,
+          health: { status: health.status, reasons: health.reasons },
+          featureVersion: snapshot.featureVersion,
+          status: snapshot.status,
+          document: snapshot as unknown as Prisma.InputJsonObject,
+          contentHash: snapshot.contentHash,
+        },
+        skipDuplicates: true,
+      });
+      if (count === 1) await saveEvaluations(tx, snapshot.id, input.evaluations);
+      return count === 1;
     });
-    return count === 1;
+  }
+
+  /** Snapshots that have features, newest first. */
+  async analysedSnapshotIds(limit: number): Promise<string[]> {
+    const rows = await this.prisma.marketSnapshot.findMany({
+      where: { feedId: this.feed.id, featureVersion: { not: NO_FEATURES } },
+      orderBy: { triggerCloseAt: 'desc' },
+      take: limit,
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+  /** Everything the analysis was given for a snapshot, read back from storage, and its answer. */
+  async loadAnalysis(id: string): Promise<{
+    snapshot: MarketSnapshot;
+    request: AnalysisRequest;
+    evaluations: StrategyEvaluation[];
+  }> {
+    const row = await this.prisma.marketSnapshot.findFirstOrThrow({
+      where: { id, feedId: this.feed.id },
+      include: { spec: true, quote: true, evaluations: { include: evaluationInclude } },
+    });
+    const snapshot = parseContract('MarketSnapshot', row.document);
+    const instrument = parseContract('Instrument', row.spec.spec);
+    const bars: Bar[] = [];
+    for (const window of snapshot.bars) {
+      const opened = { gte: new Date(window.fromOpenAt), lt: new Date(window.toCloseAt) };
+      const rows = await this.rows(window.timeframe, opened, row.recordedAt);
+      const found = rows.map((bar) => this.toBar(bar, instrument.digits));
+      const hash = createHash('sha256').update(windowText(found)).digest('hex');
+      if (hash !== window.contentHash)
+        throw new Error(`Snapshot ${id}: stored ${window.timeframe} bars differ from its hash`);
+      bars.push(...found);
+    }
+    const status = (row.health as { status?: string } | null)?.status;
+    return {
+      snapshot,
+      request: parseContract('AnalysisRequest', {
+        schemaVersion: '1.0',
+        snapshotId: id,
+        asOf: snapshot.asOf,
+        dataStatus: status === 'FRESH' ? 'FRESH' : 'NOT_FRESH',
+        instrument,
+        quote: this.toQuote(row.quote, instrument.digits),
+        bars,
+        strategies: row.evaluations.map((e) => ({
+          strategyId: e.strategy.key,
+          version: e.strategy.version,
+          codeHash: e.strategy.codeHash,
+          enabled: e.outcome !== 'DISABLED',
+        })),
+      }),
+      evaluations: row.evaluations.map((e) => toEvaluation(e).evaluation),
+    };
   }
   async latestSnapshot(): Promise<{ snapshot: MarketSnapshot; triggerCloseAt: number } | null> {
     const row = await this.prisma.marketSnapshot.findFirst({
@@ -219,9 +293,19 @@ export class MarketStore {
     );
   }
 
-  private async rows(timeframe: Timeframe, openAt: Prisma.DateTimeFilter): Promise<BarRow[]> {
+  private async rows(
+    timeframe: Timeframe,
+    openAt: Prisma.DateTimeFilter,
+    recordedBy?: Date,
+  ): Promise<BarRow[]> {
     const rows = await this.prisma.bar.findMany({
-      where: { feedId: this.feed.id, symbol: SYMBOL, timeframe, openAt },
+      where: {
+        feedId: this.feed.id,
+        symbol: SYMBOL,
+        timeframe,
+        openAt,
+        ...(recordedBy ? { recordedAt: { lte: recordedBy } } : {}),
+      },
       orderBy: [{ openAt: 'asc' }, { revision: 'asc' }],
     });
     // Revisions sort ascending, so the last row for an open is the current one.

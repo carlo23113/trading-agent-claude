@@ -160,6 +160,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/strategies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StrategiesController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/evaluations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StrategiesController_evaluations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/evaluations/{evaluationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['StrategiesController_evaluation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -454,6 +502,97 @@ export interface components {
          */
         source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
       } | null;
+    };
+    StrategyDto: {
+      strategyId: string;
+      version: string;
+      enabled: boolean;
+      description: string;
+      parameters: {
+        [key: string]: unknown;
+      };
+      codeHash: string;
+    };
+    EvaluationDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      snapshotId: string;
+      /** Format: date-time */
+      asOf: string;
+      /**
+       * Format: date-time
+       * @description Close of the M5 bar judged
+       */
+      barCloseAt: string;
+      /** @enum {string} */
+      source: 'SIMULATED';
+      /** @description What one strategy concluded about one snapshot, including why it proposed nothing. */
+      evaluation: {
+        strategyId: string;
+        strategyVersion: string;
+        /** @enum {string} */
+        outcome: 'CANDIDATE' | 'NO_SETUP' | 'NOT_ELIGIBLE' | 'DISABLED';
+        reasons: string[];
+        candidates: {
+          /** @constant */
+          schemaVersion: '1.0';
+          candidateId: string;
+          snapshotId: string;
+          strategyId: string;
+          strategyVersion: string;
+          /**
+           * @description Canonical instrument allowlist
+           * @enum {string}
+           */
+          symbol: 'XAUUSD';
+          /** @enum {string} */
+          side: 'BUY' | 'SELL';
+          /** @enum {string} */
+          entryType: 'MARKET';
+          /** @description Positive decimal string; never a binary float */
+          entryMin: string;
+          /** @description Positive decimal string; never a binary float */
+          entryMax: string;
+          /** @description Positive decimal string; never a binary float */
+          stopLoss: string;
+          /** @description Positive decimal string; never a binary float */
+          takeProfit: string;
+          /**
+           * Format: date-time
+           * @description UTC instant, RFC 3339 with Z suffix
+           */
+          expiresAt: string;
+          evidenceIds: string[];
+          invalidationCode: string;
+          /** @enum {string} */
+          regime: 'TREND' | 'RANGE' | 'UNKNOWN';
+        }[];
+        evidence: {
+          evidenceId: string;
+          /** @enum {string} */
+          kind: 'TREND' | 'PULLBACK' | 'TRIGGER' | 'STOP_LEVEL' | 'TARGET_LEVEL';
+          /** @enum {string} */
+          timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+          /**
+           * Format: date-time
+           * @description Bar that establishes the fact
+           */
+          barOpenAt: string;
+          /**
+           * Format: date-time
+           * @description When the fact could first be known
+           */
+          availableAt: string;
+          price: string | null;
+          features: string[];
+        }[];
+      };
+    };
+    EvaluationPageDto: {
+      items: components['schemas']['EvaluationDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
     };
   };
   responses: never;
@@ -757,6 +896,128 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LatestMarketDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  StrategiesController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StrategyDto'][];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  StrategiesController_evaluations: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+        outcome?: 'CANDIDATE' | 'NO_SETUP' | 'NOT_ELIGIBLE' | 'DISABLED';
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvaluationPageDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  StrategiesController_evaluation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        evaluationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvaluationDto'];
         };
       };
       401: {

@@ -1,3 +1,7 @@
 import { migrateTestDatabase } from '@xau/db/testing';
+import { startAnalysis } from './analysis-service.js';
 
-export default (): void => migrateTestDatabase('xauusd_worker_test');
+export default (): Promise<() => Promise<void>> => {
+  migrateTestDatabase('xauusd_worker_test');
+  return startAnalysis();
+};

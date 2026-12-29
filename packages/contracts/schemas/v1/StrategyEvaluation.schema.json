@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/StrategyEvaluation.schema.json",
+  "title": "StrategyEvaluation",
+  "description": "What one strategy concluded about one snapshot, including why it proposed nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["strategyId", "strategyVersion", "outcome", "reasons", "candidates", "evidence"],
+  "properties": {
+    "strategyId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "strategyVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["CANDIDATE", "NO_SETUP", "NOT_ELIGIBLE", "DISABLED"]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "Candidate.schema.json"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "Evidence.schema.json"
+      }
+    }
+  }
+}

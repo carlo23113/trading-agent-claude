@@ -36,6 +36,9 @@ for (const [name, schema] of loaded) {
     format: false,
     maxItems: -1,
     ignoreMinAndMaxItems: true,
+    // References to other contracts become plain type names.
+    cwd: schemaDir,
+    declareExternallyReferenced: false,
   });
 }
 await write('packages/contracts/src/generated/types.ts', types);

@@ -1,22 +1,14 @@
 import { Controller, Get, Inject, NotFoundException, Query, Req } from '@nestjs/common';
 import { ApiProperty, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { schemas } from '@xau/contracts';
 import { DURATION, iso, TIMEFRAMES } from '@xau/trading-domain';
 import { z } from 'zod';
+import { contract, nullable } from '../../common/contract-schema.js';
 import { ErrorDto, parseInput, type AppRequest } from '../../common/http.js';
 import { PrismaService } from '../../common/prisma.js';
 import { MARKET_STATUSES, MarketService } from './market.service.js';
 
 export const MAX_BARS = 2000;
 
-/** Shared contract as an OpenAPI schema, so the client type cannot drift from the contract. */
-const contract = (name: keyof typeof schemas): object =>
-  Object.fromEntries(
-    Object.entries(schemas[name]).filter(([key]) => !['$schema', '$id', 'title'].includes(key)),
-  );
-const nullable = (name: keyof typeof schemas): object => ({
-  anyOf: [contract(name), { type: 'null' }],
-});
 const missingBars = {
   type: 'object',
   additionalProperties: false,

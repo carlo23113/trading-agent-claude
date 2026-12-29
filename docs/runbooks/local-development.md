@@ -19,9 +19,11 @@ pnpm dev                         # dashboard on http://localhost:3000
 | `pnpm build && pnpm test:integration` | API against PostgreSQL and Redis                       |
 | `pnpm test:e2e`                       | Browser tests; first run `playwright install chromium` |
 | `pnpm contracts:generate`             | After changing a JSON schema or an API route           |
+| `pnpm replay:verify`                  | Repeats stored analyses and compares them exactly      |
 | `pnpm db:migrate:dev`                 | Create a migration after changing `schema.prisma`      |
 
-Integration and browser tests use their own databases, `xauusd_test` and `xauusd_e2e_test`. The
+Integration and browser tests use their own databases, `xauusd_test`,
+`xauusd_worker_test` and `xauusd_e2e_test`. The
 integration tests truncate tables and refuse any database whose name does not end in `_test`.
 
 Sign in with `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` from `.env`. After pulling a new version,
@@ -41,5 +43,18 @@ seed is stored as a separate feed.
 | Bars missing     | A gap in history. Restarting the worker re-reads all of it       |
 | No data          | Nothing stored yet                                               |
 | Unknown          | The API is not answering                                         |
+
+## Strategies
+
+After every M5 close the worker asks the analysis service for features and proposals, and stores the
+answer with the snapshot. **Proposals** in the dashboard lists them. Nothing places an order.
+
+- **Turn a strategy on or off:** edit `ENABLED_STRATEGIES` in `.env` and restart. Entries are
+  `id@version`; blank turns everything off. Each change is written to the audit log.
+- **Change a strategy or feature:** raise its version (and `FEATURE_VERSION` if values change), then
+  update `ENABLED_STRATEGIES`. Editing code under a registered version stops it from proposing, with
+  the reason `CODE_CHANGED`.
+- **Check past results:** `pnpm replay:verify` repeats the newest 100 analyses from stored bars and
+  fails if any differ. It needs the analysis service running and writes nothing.
 
 If a port is taken, change `POSTGRES_PORT` or `REDIS_PORT` in `.env`, and the matching URL.

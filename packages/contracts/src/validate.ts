@@ -18,14 +18,16 @@ export class ContractError extends Error {
   }
 }
 
-const ajv = new Ajv({ allErrors: true, strict: true });
+const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
 // ajv-formats is CommonJS; its callable default sits one level down under NodeNext.
 addFormatsModule.default(ajv);
 
-const validators = new Map<ContractName, ValidateFunction>();
-for (const [name, schema] of Object.entries(schemas)) {
-  validators.set(name as ContractName, ajv.compile(schema));
-}
+// Contracts reference each other, so all are registered before any is compiled.
+const names = Object.keys(schemas) as ContractName[];
+for (const name of names) ajv.addSchema(schemas[name], name);
+const validators = new Map<ContractName, ValidateFunction>(
+  names.map((name) => [name, ajv.getSchema(name)!]),
+);
 
 /** Validates shape, then cross-field rules. Throws; never returns a partial value. */
 export function parseContract<N extends ContractName>(name: N, input: unknown): ContractMap[N] {

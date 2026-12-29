@@ -65,6 +65,17 @@ class AccountSnapshot(BaseModel):
     ]
 
 
+class Strategy(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    strategyId: Annotated[str, Field(max_length=128, min_length=1)]
+    version: Annotated[str, Field(pattern="^\\d+\\.\\d+\\.\\d+$")]
+    codeHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+    enabled: bool
+
+
 class ApprovedIntent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -280,6 +291,49 @@ class Decision(BaseModel):
     summary: Annotated[str, Field(max_length=1000)]
 
 
+class Evidence(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    evidenceId: Annotated[str, Field(max_length=128, min_length=1)]
+    kind: Literal["TREND", "PULLBACK", "TRIGGER", "STOP_LEVEL", "TARGET_LEVEL"]
+    timeframe: Literal["M5", "M15", "H1", "H4", "D1"]
+    barOpenAt: Annotated[
+        str,
+        Field(
+            description="Bar that establishes the fact",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    availableAt: Annotated[
+        str,
+        Field(
+            description="When the fact could first be known",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    price: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    features: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]]
+
+
+class Feature(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    name: Annotated[str, Field(max_length=128, min_length=1)]
+    version: Annotated[str, Field(max_length=128, min_length=1)]
+    value: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    availableAt: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+
+
 class Instrument(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -393,23 +447,6 @@ class Bar1(BaseModel):
     contentHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
 
 
-class Feature(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-    )
-    name: Annotated[str, Field(max_length=128, min_length=1)]
-    version: Annotated[str, Field(max_length=128, min_length=1)]
-    value: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
-    availableAt: Annotated[
-        str,
-        Field(
-            description="UTC instant, RFC 3339 with Z suffix",
-            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
-        ),
-    ]
-
-
 class MarketSnapshot(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -496,16 +533,95 @@ class Quote(BaseModel):
     ]
 
 
+class StrategyDefinition(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    strategyId: Annotated[str, Field(max_length=128, min_length=1)]
+    version: Annotated[str, Field(pattern="^\\d+\\.\\d+\\.\\d+$")]
+    description: Annotated[str, Field(max_length=500)]
+    codeHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+    parameters: Annotated[dict[str, str | int | bool], Field(description="Decimals are strings")]
+
+
+class StrategyEvaluation(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    strategyId: Annotated[str, Field(max_length=128, min_length=1)]
+    strategyVersion: Annotated[str, Field(pattern="^\\d+\\.\\d+\\.\\d+$")]
+    outcome: Literal["CANDIDATE", "NO_SETUP", "NOT_ELIGIBLE", "DISABLED"]
+    reasons: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]]
+    candidates: list[Candidate]
+    evidence: list[Evidence]
+
+
+class AnalysisRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    snapshotId: Annotated[str, Field(max_length=128, min_length=1)]
+    asOf: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    dataStatus: Annotated[
+        Literal["FRESH", "NOT_FRESH"],
+        Field(description="Only FRESH data may produce candidates"),
+    ]
+    instrument: Instrument
+    quote: Quote
+    bars: Annotated[list[Bar], Field(max_length=5000)]
+    strategies: Annotated[list[Strategy], Field(max_length=20)]
+
+
+class AnalysisResult(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    snapshotId: Annotated[str, Field(max_length=128, min_length=1)]
+    asOf: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    featureVersion: Annotated[str, Field(max_length=128, min_length=1)]
+    features: list[Feature]
+    regime: Literal["TREND", "RANGE", "UNKNOWN"]
+    evaluations: list[StrategyEvaluation]
+
+
 class ContractBundle(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,
     )
     AccountSnapshot_1: Annotated[AccountSnapshot | None, Field(alias="AccountSnapshot")] = None
+    AnalysisRequest_1: Annotated[AnalysisRequest | None, Field(alias="AnalysisRequest")] = None
+    AnalysisResult_1: Annotated[AnalysisResult | None, Field(alias="AnalysisResult")] = None
     ApprovedIntent_1: Annotated[ApprovedIntent | None, Field(alias="ApprovedIntent")] = None
     Bar_1: Annotated[Bar | None, Field(alias="Bar")] = None
     Candidate_1: Annotated[Candidate | None, Field(alias="Candidate")] = None
     Decision_1: Annotated[Decision | None, Field(alias="Decision")] = None
+    Evidence_1: Annotated[Evidence | None, Field(alias="Evidence")] = None
+    Feature_1: Annotated[Feature | None, Field(alias="Feature")] = None
     Instrument_1: Annotated[Instrument | None, Field(alias="Instrument")] = None
     MarketSnapshot_1: Annotated[MarketSnapshot | None, Field(alias="MarketSnapshot")] = None
     Quote_1: Annotated[Quote | None, Field(alias="Quote")] = None
+    StrategyDefinition_1: Annotated[
+        StrategyDefinition | None, Field(alias="StrategyDefinition")
+    ] = None
+    StrategyEvaluation_1: Annotated[
+        StrategyEvaluation | None, Field(alias="StrategyEvaluation")
+    ] = None

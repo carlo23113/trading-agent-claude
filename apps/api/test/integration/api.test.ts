@@ -4,8 +4,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '@xau/config';
-import { parseContract } from '@xau/contracts';
-import { createPrisma, MarketStore } from '@xau/db';
+import { parseContract, type StrategyEvaluation } from '@xau/contracts';
+import { createPrisma, MarketStore, StrategyStore } from '@xau/db';
+import { loadFixture } from '@xau/test-fixtures';
+import { randomUUID } from 'node:crypto';
 import { testEnv } from '@xau/db/testing';
 import { barOpen, DURATION, HOUR, iso, SimulatedMarketSource } from '@xau/trading-domain';
 
@@ -28,7 +30,7 @@ const start = async (cfg = config) => {
 };
 const reset = () =>
   prisma.$executeRawUnsafe(
-    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
+    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
 const createAccount = (owner: string, identifier: string, mode: 'PAPER' | 'DEMO' = 'PAPER') =>
   prisma.brokerAccount.create({
@@ -260,6 +262,137 @@ describe('market', () => {
     expect((await get('accounts').expect(200)).body.map((a: { id: string }) => a.id)).toEqual([
       accountId,
     ]);
+  });
+});
+
+describe('strategies', () => {
+  const market = new MarketStore(prisma, { id: config.market.feedId, source: 'SIMULATED' });
+  const strategies = new StrategyStore(prisma);
+  const source = new SimulatedMarketSource({ now: Date.now });
+  let cookie: string;
+  const get = (path: string) =>
+    request(app.getHttpServer()).get(`/api/v1/${path}`).set('Cookie', cookie);
+  const list = (query = '', id = accountId) => get(`accounts/${id}/evaluations${query}`);
+
+  /** Stores `count` analysed snapshots; the last one holds a proposal. */
+  const analysed = async (count: number) => {
+    await market.register();
+    const instrument = await market.saveInstrument(await source.getInstrument('XAUUSD'));
+    const quote = await market.saveQuote(await source.getQuote('XAUUSD'));
+    const definition = {
+      strategyId: 'trend_pullback_v1',
+      version: '1.0.0',
+      description: 'test',
+      codeHash: '0'.repeat(64),
+      parameters: { min_reward_risk: '2' },
+    };
+    await strategies.sync([definition], ['trend_pullback_v1@1.0.0']);
+    for (let n = 1; n <= count; n++) {
+      const id = randomUUID();
+      const trigger = Date.parse('2026-12-01T12:00:00Z') + n * 300_000;
+      const candidate = { ...(loadFixture('candidate') as object), snapshotId: id };
+      const evidence = (loadFixture('candidate') as { evidenceIds: string[] }).evidenceIds.map(
+        (evidenceId) => ({
+          evidenceId,
+          kind: 'TREND',
+          timeframe: 'H1',
+          barOpenAt: iso(trigger - 2 * HOUR),
+          availableAt: iso(trigger - HOUR),
+          price: null,
+          features: [],
+        }),
+      );
+      const proposes = n === count;
+      await market.saveSnapshot({
+        snapshot: parseContract('MarketSnapshot', {
+          ...(loadFixture('market-snapshot') as object),
+          id,
+          asOf: iso(trigger + 1000),
+          quoteId: quote.id,
+          bars: [],
+          features: [],
+        }),
+        triggerCloseAt: trigger,
+        specId: instrument.id,
+        health: { status: 'FRESH', reasons: [] },
+        evaluations: [
+          {
+            strategyId: 'trend_pullback_v1',
+            strategyVersion: '1.0.0',
+            outcome: proposes ? 'CANDIDATE' : 'NO_SETUP',
+            reasons: proposes ? [] : ['NO_TREND'],
+            candidates: proposes ? [candidate] : [],
+            evidence: proposes ? evidence : [],
+          } as unknown as StrategyEvaluation,
+        ],
+      });
+    }
+  };
+
+  beforeEach(async () => {
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+  });
+
+  it('lists registered versions with their parameters', async () => {
+    expect((await get('strategies').expect(200)).body).toEqual([]);
+    await analysed(0);
+    expect((await get('strategies').expect(200)).body).toMatchObject([
+      { strategyId: 'trend_pullback_v1', enabled: true, parameters: { min_reward_risk: '2' } },
+    ]);
+  });
+  it('pages through evaluations, newest first, without repeats', async () => {
+    await analysed(5);
+    type Page = { items: { barCloseAt: string }[]; nextCursor: string | null };
+    const times: string[] = [];
+    let cursor: string | null = '';
+    for (let pages = 0; cursor !== null; pages++) {
+      expect(pages).toBeLessThan(3);
+      const { body }: { body: Page } = await list(
+        `?limit=2${cursor && `&cursor=${cursor}`}`,
+      ).expect(200);
+      times.push(...body.items.map((i) => i.barCloseAt));
+      cursor = body.nextCursor;
+    }
+    expect(times).toHaveLength(5);
+    expect(times).toEqual([...new Set(times)].sort().reverse());
+  });
+  it('filters proposals and serves one by ID, labelled as simulated', async () => {
+    await analysed(3);
+    const { body } = await list('?outcome=CANDIDATE').expect(200);
+    expect(body.items).toHaveLength(1);
+    const [item] = body.items;
+    expect(item.source).toBe('SIMULATED');
+    parseContract('StrategyEvaluation', item.evaluation);
+    expect((await get(`accounts/${accountId}/evaluations/${item.id}`).expect(200)).body).toEqual(
+      item,
+    );
+  });
+  it('shows a DEMO account nothing and hides accounts of other owners', async () => {
+    await analysed(1);
+    const [item] = (await list().expect(200)).body.items;
+    const demo = await createAccount(ownerId, 'D-1', 'DEMO');
+    expect((await list('', demo.id).expect(200)).body.items).toEqual([]);
+    await get(`accounts/${demo.id}/evaluations/${item.id}`).expect(404);
+    const other = await prisma.user.create({ data: { email: 'c@example.test', passwordHash } });
+    const foreign = await createAccount(other.id, 'SIM-3');
+    await list('', foreign.id).expect(404);
+    await get(`accounts/${foreign.id}/evaluations/${item.id}`).expect(404);
+    await request(app.getHttpServer()).get('/api/v1/strategies').expect(401);
+  });
+  it.each(['?limit=0', '?limit=201', '?outcome=BUY', '?cursor=x', '?other=1'])(
+    'rejects %s',
+    async (query) => {
+      await list(query).expect(422);
+    },
+  );
+  it('offers no way to change a strategy', async () => {
+    await analysed(1);
+    for (const method of ['post', 'put', 'patch', 'delete'] as const)
+      await request(app.getHttpServer())
+        [method]('/api/v1/strategies')
+        .set('Cookie', cookie)
+        .set('Origin', config.webOrigin)
+        .expect(404);
   });
 });
 

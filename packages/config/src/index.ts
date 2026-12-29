@@ -65,6 +65,15 @@ const schema = z.object({
   MARKET_BAR_GRACE_MS: z.coerce.number().int().min(1000).max(240_000),
   MARKET_MAX_CLOCK_SKEW_MS: z.coerce.number().int().min(0).max(10_000),
   MARKET_QUOTE_RETENTION_HOURS: z.coerce.number().int().min(1).max(8760),
+  ANALYSIS_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000),
+  // Pinned to exact versions, so new code never starts proposing by itself. Blank enables none.
+  ENABLED_STRATEGIES: z
+    .string()
+    .transform((v) => v.split(',').flatMap((id) => id.trim() || []))
+    .refine(
+      (v) => v.every((id) => /^[a-z0-9_]+@\d+\.\d+\.\d+$/.test(id)),
+      'must list strategies as id@version',
+    ),
   SIMULATOR_SEED: z.coerce.number().int().min(1).max(2_147_483_647),
   MT5_BRIDGE_BASE_URL: blankable,
   MT5_EXPECTED_DEMO_ACCOUNT: blankable,
@@ -85,7 +94,12 @@ export interface AppConfig {
   executionAdapter: 'SIMULATOR';
   databaseUrl: string;
   redisUrl: string;
-  analysisBaseUrl: string;
+  analysis: {
+    baseUrl: string;
+    timeoutMs: number;
+    /** Exact versions, as id@version. */
+    enabledStrategies: string[];
+  };
   apiHost: string;
   apiPort: number;
   webOrigin: string;
@@ -132,6 +146,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (e.MARKET_QUOTE_POLL_MS >= e.MARKET_MAX_QUOTE_AGE_MS)
     issues.push('MARKET_QUOTE_POLL_MS: must be shorter than MARKET_MAX_QUOTE_AGE_MS');
 
+  // The worker waits for the analysis between two quotes, which must not make the quote stale.
+  if (e.MARKET_QUOTE_POLL_MS + e.ANALYSIS_TIMEOUT_MS >= e.MARKET_MAX_QUOTE_AGE_MS)
+    issues.push(
+      'ANALYSIS_TIMEOUT_MS: together with MARKET_QUOTE_POLL_MS must be shorter than MARKET_MAX_QUOTE_AGE_MS',
+    );
+
   const deployed = e.APP_ENV === 'staging' || e.APP_ENV === 'production';
   if (deployed) {
     if (e.DATABASE_URL.includes('local_dev_only'))
@@ -156,7 +176,11 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     executionAdapter: 'SIMULATOR',
     databaseUrl: e.DATABASE_URL,
     redisUrl: e.REDIS_URL,
-    analysisBaseUrl: e.ANALYSIS_BASE_URL,
+    analysis: {
+      baseUrl: e.ANALYSIS_BASE_URL,
+      timeoutMs: e.ANALYSIS_TIMEOUT_MS,
+      enabledStrategies: e.ENABLED_STRATEGIES,
+    },
     apiHost: e.API_HOST,
     apiPort: e.API_PORT,
     webOrigin: new URL(e.WEB_ORIGIN).origin,

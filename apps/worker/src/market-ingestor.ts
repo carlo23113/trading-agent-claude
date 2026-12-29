@@ -1,4 +1,4 @@
-import { parseContract, type Bar, type Quote } from '@xau/contracts';
+import { parseContract, type AnalysisRequest, type Bar, type Quote } from '@xau/contracts';
 import type { Feed, MarketStore, StoredInstrument } from '@xau/db';
 import {
   assessMarket,
@@ -18,6 +18,7 @@ import {
   type Timeframe,
 } from '@xau/trading-domain';
 import { createHash, randomUUID } from 'node:crypto';
+import type { Analyst } from './analyst.js';
 
 const SYMBOL = 'XAUUSD';
 const SPEC_REFRESH = HOUR;
@@ -27,6 +28,9 @@ const RECHECK = 3;
 export interface IngestorOptions {
   source: MarketDataSource;
   store: MarketStore;
+  analyst: Pick<Analyst, 'analyze'>;
+  /** Told about each failed analysis, which is retried and never stops ingestion. */
+  onAnalysisError?: (message: string) => void;
   feed: Feed;
   brokerAliases: string[];
   limits: HealthLimits;
@@ -132,17 +136,45 @@ export class MarketIngestor {
     }
     const missing = findMissing((tf) => present[tf], asOf);
     const health = assessMarket({ now: asOf, quote, feedFailing: false, missing, limits });
+    const id = randomUUID();
+    const analysis = await this.analyze({
+      schemaVersion: '1.0',
+      snapshotId: id,
+      asOf: iso(asOf),
+      dataStatus: health.status === 'FRESH' ? 'FRESH' : 'NOT_FRESH',
+      instrument: instrument.spec,
+      quote,
+      bars: TIMEFRAMES.flatMap((tf) => bars[tf]),
+    });
+    // Try again within the same grace period; after that, record a snapshot without features.
+    if (!analysis && asOf - trigger <= limits.barGraceMs) return;
     const snapshot = buildSnapshot({
-      id: randomUUID(),
+      id,
       asOf,
       quote,
       instrumentVersion: instrument.spec.version,
       bars,
       health,
+      analysis,
       sha256: (text) => createHash('sha256').update(text).digest('hex'),
     });
-    await store.saveSnapshot(snapshot, trigger, instrument.id);
+    await store.saveSnapshot({
+      snapshot,
+      triggerCloseAt: trigger,
+      specId: instrument.id,
+      health,
+      evaluations: analysis?.evaluations ?? [],
+    });
     this.snapshotTrigger = trigger;
+  }
+
+  private async analyze(request: Omit<AnalysisRequest, 'strategies'>) {
+    try {
+      return await this.options.analyst.analyze(request);
+    } catch (error) {
+      this.options.onAnalysisError?.(error instanceof Error ? error.message : String(error));
+      return null;
+    }
   }
 
   private async loadPresent(at: number): Promise<Record<Timeframe, Set<number>>> {

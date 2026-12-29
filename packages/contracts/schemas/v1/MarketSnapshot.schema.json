@@ -108,39 +108,7 @@
     "features": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["name", "version", "value", "availableAt"],
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "version": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
-                "description": "Signed decimal string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "availableAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
-            "description": "UTC instant, RFC 3339 with Z suffix"
-          }
-        }
+        "$ref": "Feature.schema.json"
       }
     },
     "regime": {

@@ -1,6 +1,6 @@
 # Threat model
 
-Through Phase 1 there is no broker connection, no model call and no trading endpoint. This lists what is
+Through Phase 2 there is no broker connection, no model call and no trading endpoint. This lists what is
 mitigated now and what each later phase must add.
 
 | Threat                       | In place now                                                                                              | Still open                                              |
@@ -13,6 +13,7 @@ mitigated now and what each later phase must add.
 | Reading another's account    | Ownership is part of the query; foreign accounts return 404                                               | Repeat for each new resource                            |
 | Duplicate or replayed orders | Fake broker proves idempotency and stale-epoch refusal                                                    | Durable journal, nonce and signature in Phases 5 and 7  |
 | Stale or forged market data  | Inverted, future, forming, unlisted or wrong-origin data is refused; staleness is judged on every request | A plausible but wrong price; that needs a second source |
+| Unreviewed strategy change   | Versions are pinned in configuration; changed code under an old version is refused; switches are audited  | Approval by a second person                             |
 | Prompt injection             | No model is connected                                                                                     | Phase 4                                                 |
 | Service impersonation        | Services bind to loopback; bridge reads need a token                                                      | mTLS or VPN before any remote bridge                    |
 | Dependency compromise        | Lockfiles, three-day age limit, install scripts denied by default, CI audits                              | SBOM                                                    |

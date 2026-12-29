@@ -28,6 +28,10 @@ def test_live_configuration_is_refused(
         Settings()
 
 
-def test_only_read_routes_exist() -> None:
+def test_no_route_can_change_anything() -> None:
     paths = create_app(Settings()).openapi()["paths"]
-    assert {path: set(ops) for path, ops in paths.items()} == {"/health": {"get"}}
+    assert {path: set(ops) for path, ops in paths.items()} == {
+        "/health": {"get"},
+        "/internal/v1/strategies": {"get"},
+        "/internal/v1/analyze": {"post"},
+    }

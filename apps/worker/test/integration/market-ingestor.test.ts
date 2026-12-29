@@ -1,4 +1,4 @@
-import { createPrisma, MarketStore, type Feed } from '@xau/db';
+import { createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
 import { testDatabaseUrl } from '@xau/db/testing';
 import {
   barOpen,
@@ -15,12 +15,15 @@ import {
   type MarketDataSource,
 } from '@xau/trading-domain';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { Analyst, HttpAnalysisApi } from '../../src/analyst.js';
 import { MarketIngestor } from '../../src/market-ingestor.js';
+import { ANALYSIS_URL } from './analysis-service.js';
 
 const prisma = createPrisma(testDatabaseUrl('xauusd_worker_test'));
 const feed: Feed = { id: 'simulator-1', source: 'SIMULATED' };
 const store = new MarketStore(prisma, feed);
 const START = Date.parse('2026-12-02T14:05:01Z');
+const analyst = new Analyst(new HttpAnalysisApi(ANALYSIS_URL, 5000), new StrategyStore(prisma), []);
 let now: number;
 // Shared so its deterministic history is generated once; faults are reset before each test.
 const source = new SimulatedMarketSource({ now: () => now });
@@ -29,6 +32,7 @@ const ingestor = (over: Partial<ConstructorParameters<typeof MarketIngestor>[0]>
   new MarketIngestor({
     source,
     store,
+    analyst,
     feed,
     brokerAliases: ['XAUUSD.sim'],
     limits: { maxQuoteAgeMs: 3000, barGraceMs: 30_000, maxClockSkewMs: 1000 },
@@ -55,7 +59,7 @@ beforeEach(async () => {
   now = START;
   source.faults = {};
   await prisma.$executeRawUnsafe(
-    'TRUNCATE market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
+    'TRUNCATE strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
 });
 afterAll(() => prisma.$disconnect());
@@ -68,7 +72,7 @@ describe('normal operation', () => {
         WINDOW[tf],
       );
     const { snapshot } = (await store.latestSnapshot())!;
-    expect(snapshot.missingFields).toEqual(['features', 'macro']);
+    expect(snapshot.missingFields).toEqual(['macro']);
     expect(snapshot.asOf).toBe('2026-12-02T14:05:01.000Z');
     expect(await prisma.bar.count({ where: { availableAt: { gt: new Date(now) } } })).toBe(0);
   });
@@ -130,7 +134,7 @@ describe('faults', () => {
     source.faults = {};
     now += 5 * MINUTE;
     await worker.tick();
-    expect((await store.latestSnapshot())!.snapshot.missingFields).toEqual(['features', 'macro']);
+    expect((await store.latestSnapshot())!.snapshot.missingFields).toEqual(['macro']);
   });
   it('waits for a late bar, then records a STALE snapshot without it', async () => {
     const worker = ingestor();

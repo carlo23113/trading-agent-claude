@@ -46,6 +46,51 @@ export interface AccountSnapshot {
   source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
 }
 /**
+ * Everything the analysis may use. It fetches nothing itself.
+ */
+export interface AnalysisRequest {
+  schemaVersion: '1.0';
+  snapshotId: string;
+  /**
+   * UTC instant, RFC 3339 with Z suffix
+   */
+  asOf: string;
+  /**
+   * Only FRESH data may produce candidates
+   */
+  dataStatus: 'FRESH' | 'NOT_FRESH';
+  instrument: Instrument;
+  quote: Quote;
+  /**
+   * @maxItems 5000
+   */
+  bars: Bar[];
+  /**
+   * @maxItems 20
+   */
+  strategies: {
+    strategyId: string;
+    version: string;
+    codeHash: string;
+    enabled: boolean;
+  }[];
+}
+/**
+ * Features and strategy evaluations for one snapshot.
+ */
+export interface AnalysisResult {
+  schemaVersion: '1.0';
+  snapshotId: string;
+  /**
+   * UTC instant, RFC 3339 with Z suffix
+   */
+  asOf: string;
+  featureVersion: string;
+  features: Feature[];
+  regime: 'TREND' | 'RANGE' | 'UNKNOWN';
+  evaluations: StrategyEvaluation[];
+}
+/**
  * Server-authorised, expiring, immutable instruction scoped to one account, mode and instrument.
  */
 export interface ApprovedIntent {
@@ -189,6 +234,36 @@ export interface Decision {
   summary: string;
 }
 /**
+ * A fact a strategy relied on, tied to the bar that proves it.
+ */
+export interface Evidence {
+  evidenceId: string;
+  kind: 'TREND' | 'PULLBACK' | 'TRIGGER' | 'STOP_LEVEL' | 'TARGET_LEVEL';
+  timeframe: 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
+  /**
+   * Bar that establishes the fact
+   */
+  barOpenAt: string;
+  /**
+   * When the fact could first be known
+   */
+  availableAt: string;
+  price: string | null;
+  features: string[];
+}
+/**
+ * One computed value. Null means there is not enough history, never zero.
+ */
+export interface Feature {
+  name: string;
+  version: string;
+  value: string | null;
+  /**
+   * UTC instant, RFC 3339 with Z suffix
+   */
+  availableAt: string;
+}
+/**
  * Broker-reported instrument specification. Never hard-code these values.
  */
 export interface Instrument {
@@ -286,15 +361,7 @@ export interface MarketSnapshot {
     contentHash: string;
   }[];
   featureVersion: string;
-  features: {
-    name: string;
-    version: string;
-    value: string | null;
-    /**
-     * UTC instant, RFC 3339 with Z suffix
-     */
-    availableAt: string;
-  }[];
+  features: Feature[];
   regime: 'TREND' | 'RANGE' | 'UNKNOWN';
   macroSnapshotId: string | null;
   missingFields: string[];
@@ -340,4 +407,30 @@ export interface Quote {
    * Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
    */
   source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+}
+/**
+ * A strategy as published by the analysis service. New code or parameters need a new version.
+ */
+export interface StrategyDefinition {
+  strategyId: string;
+  version: string;
+  description: string;
+  codeHash: string;
+  /**
+   * Decimals are strings
+   */
+  parameters: {
+    [k: string]: string | number | boolean;
+  };
+}
+/**
+ * What one strategy concluded about one snapshot, including why it proposed nothing.
+ */
+export interface StrategyEvaluation {
+  strategyId: string;
+  strategyVersion: string;
+  outcome: 'CANDIDATE' | 'NO_SETUP' | 'NOT_ELIGIBLE' | 'DISABLED';
+  reasons: string[];
+  candidates: Candidate[];
+  evidence: Evidence[];
 }

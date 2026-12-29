@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/StrategyDefinition.schema.json",
+  "title": "StrategyDefinition",
+  "description": "A strategy as published by the analysis service. New code or parameters need a new version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["strategyId", "version", "description", "codeHash", "parameters"],
+  "properties": {
+    "strategyId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "codeHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "integer", "boolean"]
+      },
+      "description": "Decimals are strings"
+    }
+  }
+}

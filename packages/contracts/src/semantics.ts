@@ -1,5 +1,7 @@
 import type { ContractMap, ContractName } from './generated/schemas.js';
 import type {
+  AnalysisResult,
+  StrategyEvaluation,
   ApprovedIntent,
   Bar,
   Candidate,
@@ -77,6 +79,41 @@ const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] 
   ],
 
   Candidate: (c: Candidate) => geometry(c.side, c.entryMin, c.entryMax, c.stopLoss, c.takeProfit),
+
+  StrategyEvaluation: (e: StrategyEvaluation) => {
+    const issues: ContractIssue[] = [];
+    if ((e.outcome === 'CANDIDATE') !== e.candidates.length > 0)
+      issues.push({ path: '/candidates', message: 'must be present exactly for CANDIDATE' });
+    const known = new Set(e.evidence.map((item) => item.evidenceId));
+    if (known.size !== e.evidence.length)
+      issues.push({ path: '/evidence', message: 'must have unique IDs' });
+    e.candidates.forEach((c, n) => {
+      if (c.strategyId !== e.strategyId || c.strategyVersion !== e.strategyVersion)
+        issues.push({ path: `/candidates/${n}`, message: 'belongs to another strategy' });
+      if (!c.evidenceIds.every((id) => known.has(id)))
+        issues.push({ path: `/candidates/${n}/evidenceIds`, message: 'must be in evidence' });
+      issues.push(...semanticIssues('Candidate', c));
+    });
+    return issues;
+  },
+
+  AnalysisResult: (r: AnalysisResult) => [
+    ...r.features.flatMap((f, n) =>
+      after(f.availableAt, r.asOf)
+        ? [{ path: `/features/${n}`, message: 'was not available at asOf (look-ahead)' }]
+        : [],
+    ),
+    ...r.evaluations.flatMap((e, n) => {
+      const issues = semanticIssues('StrategyEvaluation', e);
+      if (e.evidence.some((item) => after(item.availableAt, r.asOf)))
+        issues.push({ path: '/evidence', message: 'was not available at asOf (look-ahead)' });
+      if (e.candidates.some((c) => c.snapshotId !== r.snapshotId))
+        issues.push({ path: '/candidates', message: 'must belong to this snapshot' });
+      if (e.candidates.some((c) => !after(c.expiresAt, r.asOf)))
+        issues.push({ path: '/candidates', message: 'must not be expired already' });
+      return issues.map((i) => ({ ...i, path: `/evaluations/${n}${i.path}` }));
+    }),
+  ],
 
   Decision: (d: Decision) => {
     const issues: ContractIssue[] = [];

@@ -76,6 +76,17 @@ describe('strictness', () => {
     expect(() => loadConfig(env({ MARKET_QUOTE_POLL_MS: '3000' }))).toThrow(/must be shorter/);
     expect(() => loadConfig(env({ MARKET_BROKER_ALIASES: '' }))).toThrow(/ALIASES/);
   });
+  it('requires strategies to be pinned to a version, and lets blank mean none', () => {
+    const enabled = (value: string | undefined) =>
+      loadConfig(env({ ENABLED_STRATEGIES: value })).analysis.enabledStrategies;
+    expect(enabled('trend_pullback_v1@1.0.0')).toEqual(['trend_pullback_v1@1.0.0']);
+    expect(enabled('')).toEqual([]);
+    for (const value of [undefined, 'trend_pullback_v1', '*', 'trend_pullback_v1@latest'])
+      expect(() => enabled(value)).toThrow(/ENABLED_STRATEGIES/);
+  });
+  it('refuses an analysis timeout that would make quotes stale', () => {
+    expect(() => loadConfig(env({ ANALYSIS_TIMEOUT_MS: '2000' }))).toThrow(/ANALYSIS_TIMEOUT_MS/);
+  });
   it('rejects unknown time zones', () => {
     expect(() => loadConfig(env({ DISPLAY_TIMEZONE: 'Asia/Nowhere' }))).toThrow(/IANA/);
   });

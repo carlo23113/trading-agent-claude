@@ -15,6 +15,7 @@ import { StartupPauseService } from './modules/controls/startup-pause.service.js
 import { HealthController } from './modules/health/health.controller.js';
 import { MarketController } from './modules/market/market.controller.js';
 import { MarketService } from './modules/market/market.service.js';
+import { StrategiesController } from './modules/strategies/strategies.controller.js';
 
 @Module({})
 export class AppModule {
@@ -22,7 +23,13 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [ThrottlerModule.forRoot([{ limit: 240, ttl: 60_000 }])],
-      controllers: [HealthController, AuthController, AccountsController, MarketController],
+      controllers: [
+        HealthController,
+        AuthController,
+        AccountsController,
+        MarketController,
+        StrategiesController,
+      ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         PrismaService,

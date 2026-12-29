@@ -8,23 +8,26 @@ from pathlib import Path
 from typing import Any
 
 
-def without_format(node: Any) -> Any:
-    """Keep instants as strings: the shared regex already enforces UTC in both languages."""
+def adapt(node: Any) -> Any:
+    """Keep instants as strings, since the shared regex already enforces UTC in both languages,
+    and point references between files at the combined document."""
     if isinstance(node, dict):
+        if "$ref" in node:
+            return {"$ref": "#/definitions/" + node["$ref"].removesuffix(".schema.json")}
         return {
-            key: without_format(value)
+            key: adapt(value)
             for key, value in node.items()
             if not (key == "format" and value == "date-time")
         }
     if isinstance(node, list):
-        return [without_format(v) for v in node]
+        return [adapt(v) for v in node]
     return node
 
 
 def main(schema_dir: Path, output: Path) -> None:
     definitions = {}
     for path in sorted(schema_dir.glob("*.schema.json")):
-        schema = without_format(json.loads(path.read_text()))
+        schema = adapt(json.loads(path.read_text()))
         schema.pop("$schema")
         schema.pop("$id")
         definitions[schema["title"]] = schema

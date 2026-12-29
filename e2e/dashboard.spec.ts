@@ -63,9 +63,75 @@ test('chart withdraws the price when the server stops answering', async ({ page 
   await expect(page.getByTestId('quote')).toHaveCount(0);
 });
 
+test('proposals lists the checks the worker stored, with a reason for each refusal', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Proposals' }).click();
+  await page.getByText('All checks', { exact: true }).click();
+  // Written by the real worker and analysis service moments after start.
+  const row = page.getByTestId('evaluations').getByRole('row').first();
+  await expect(row).toContainText(/No setup|Not allowed|Buy|Sell/);
+});
+
+test('chart shows a proposal with its levels and evidence', async ({ page }) => {
+  await signIn(page);
+  // The simulated market rarely holds a setup, so this one answer is supplied by the test.
+  const id = '00000000-0000-7000-8000-000000000001';
+  const bar = new Date(Math.floor(Date.now() / 300_000) * 300_000 - 3_600_000);
+  const at = (minutes: number) => new Date(+bar + minutes * 60_000).toISOString();
+  const item = {
+    id,
+    snapshotId: id,
+    asOf: at(0),
+    barCloseAt: at(0),
+    source: 'SIMULATED',
+    evaluation: {
+      strategyId: 'trend_pullback_v1',
+      strategyVersion: '1.0.0',
+      outcome: 'CANDIDATE',
+      reasons: [],
+      candidates: [
+        {
+          side: 'BUY',
+          entryMin: '4000.00',
+          entryMax: '4000.20',
+          stopLoss: '3995.20',
+          takeProfit: '4012.70',
+          expiresAt: at(1.5),
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'm15-stop',
+          kind: 'STOP_LEVEL',
+          timeframe: 'M15',
+          barOpenAt: at(-60),
+          availableAt: at(-15),
+          price: '3996',
+          features: [],
+        },
+      ],
+    },
+  };
+  await page.route('**/evaluations?**', (route) =>
+    route.fulfill({ json: { items: [item], nextCursor: null } }),
+  );
+  await page.route(`**/evaluations/${id}`, (route) => route.fulfill({ json: item }));
+  await page.goto('/proposals');
+  await expect(page.getByTestId('evaluations')).toContainText('4000.00 to 4000.20');
+  await page.getByRole('link', { name: 'Show on chart' }).click();
+  await expect(page.getByRole('heading', { name: /Buy proposal/ })).toBeVisible();
+  await expect(page.getByTestId('proposal-state')).toContainText('No order was placed');
+  await expect(page.getByTestId('proposal-state')).toContainText('Expired');
+  await expect(page.getByTestId('evidence')).toContainText('Stop level, M15');
+  await expect(page.getByTestId('last-bar')).toContainText('M5');
+  if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'], fullPage: true });
+});
+
 test('offers no way to trade or enable live mode', async ({ page }) => {
   await signIn(page);
-  for (const path of ['/', '/chart']) {
+  for (const path of ['/', '/chart', '/proposals']) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /buy|sell|start|trade/i })).toHaveCount(0);

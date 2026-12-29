@@ -8,8 +8,9 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { AppConfig } from '@xau/config';
-import { createPrisma, MarketStore, type Feed } from '@xau/db';
+import { createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
 import { SimulatedMarketSource } from '@xau/trading-domain';
+import { Analyst, HttpAnalysisApi } from './analyst.js';
 import { MarketIngestor } from './market-ingestor.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -25,12 +26,18 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
   private loop: Promise<void> = Promise.resolve();
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
-    const { market } = config;
+    const { market, analysis } = config;
     const feed: Feed = { id: market.feedId, source: 'SIMULATED' };
     this.prisma = createPrisma(config.databaseUrl);
     this.ingestor = new MarketIngestor({
       source: new SimulatedMarketSource({ now: Date.now, seed: market.simulatorSeed }),
       store: new MarketStore(this.prisma, feed),
+      analyst: new Analyst(
+        new HttpAnalysisApi(analysis.baseUrl, analysis.timeoutMs),
+        new StrategyStore(this.prisma),
+        analysis.enabledStrategies,
+      ),
+      onAnalysisError: (message) => this.logger.warn(`Analysis failed: ${message}`),
       feed,
       brokerAliases: market.brokerAliases,
       limits: market.limits,

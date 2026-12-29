@@ -297,6 +297,9 @@ importers:
       '@types/supertest':
         specifier: 7.2.1
         version: 7.2.1
+      '@xau/test-fixtures':
+        specifier: workspace:*
+        version: link:../../packages/test-fixtures
       supertest:
         specifier: 7.3.2
         version: 7.3.2(supports-color@10.2.2)
@@ -386,6 +389,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@xau/test-fixtures':
+        specifier: workspace:*
+        version: link:../../packages/test-fixtures
       typescript:
         specifier: 6.0.3
         version: 6.0.3

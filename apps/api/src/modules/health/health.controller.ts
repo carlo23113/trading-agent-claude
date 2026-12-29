@@ -83,7 +83,7 @@ export class HealthController {
   }
 
   private async analysisHealth(): Promise<void> {
-    const url = new URL('/health', this.config.analysisBaseUrl);
+    const url = new URL('/health', this.config.analysis.baseUrl);
     const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
     if (!response.ok) throw new Error(`analysis returned ${response.status}`);
   }

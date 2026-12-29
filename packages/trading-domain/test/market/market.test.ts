@@ -187,7 +187,8 @@ it.each([
 describe('snapshot', () => {
   // Generating the full history is the slow part, so tests share it unless they need their own.
   const shared = source();
-  const build = async (feed = shared, id = 's-1') => {
+  const analysis = { featureVersion: '1.0.0', features: [], regime: 'TREND' as const };
+  const build = async (feed = shared, id = 's-1', answer: typeof analysis | null = analysis) => {
     const bars = {} as Record<Timeframe, Bar[]>;
     for (const tf of TIMEFRAMES) {
       const from = iso(recentExpectedOpens(tf, NOW, WINDOW[tf])[0]!);
@@ -196,7 +197,16 @@ describe('snapshot', () => {
     const missing = findMissing((tf) => new Set(bars[tf].map((b) => at(b.openAt))), NOW);
     const quote = await feed.getQuote('XAUUSD');
     const health = assessMarket({ now: NOW, quote, feedFailing: false, missing, limits });
-    return buildSnapshot({ id, asOf: NOW, quote, instrumentVersion: 1, bars, health, sha256 });
+    return buildSnapshot({
+      id,
+      asOf: NOW,
+      quote,
+      instrumentVersion: 1,
+      bars,
+      health,
+      analysis: answer,
+      sha256,
+    });
   };
 
   it(
@@ -211,10 +221,16 @@ describe('snapshot', () => {
       expect((await build(source(), 's-2')).contentHash).toBe(snapshot.contentHash);
     },
   );
-  it('is INCOMPLETE until features and macro exist', async () => {
+  it('is INCOMPLETE without features, and still without macro data', async () => {
     expect(await build()).toMatchObject({
       status: 'INCOMPLETE',
+      missingFields: ['macro'],
+      regime: 'TREND',
+    });
+    expect(await build(shared, 's-2', null)).toMatchObject({
       missingFields: ['features', 'macro'],
+      featureVersion: 'none',
+      regime: 'UNKNOWN',
     });
   });
   it('names the windows a gap affects and changes the hash', async () => {
@@ -223,7 +239,7 @@ describe('snapshot', () => {
     const gapped = await build();
     shared.faults = {};
     // The H4 and D1 bars containing the gap are still forming, so they are not missing.
-    expect(gapped.missingFields).toEqual(['bars.M5', 'bars.M15', 'bars.H1', 'features', 'macro']);
+    expect(gapped.missingFields).toEqual(['bars.M5', 'bars.M15', 'bars.H1', 'macro']);
     expect(gapped.contentHash).not.toBe(clean.contentHash);
   });
 });

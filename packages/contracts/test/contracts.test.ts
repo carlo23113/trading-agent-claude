@@ -77,3 +77,66 @@ describe('compareDecimal', () => {
     ['10', '9.99', 1],
   ] as const)('%s vs %s', (a, b, expected) => expect(compareDecimal(a, b)).toBe(expected));
 });
+
+describe('analysis answers', () => {
+  const at = '2026-12-01T14:05:01Z';
+  const candidate = loadFixture('candidate') as Record<string, unknown> & { evidenceIds: string[] };
+  const evidence = (over: object = {}) =>
+    candidate.evidenceIds.map((evidenceId) => ({
+      evidenceId,
+      kind: 'TREND',
+      timeframe: 'H1',
+      barOpenAt: '2026-12-01T13:00:00Z',
+      availableAt: '2026-12-01T14:00:00Z',
+      price: null,
+      features: ['H1.bias'],
+      ...over,
+    }));
+  const evaluation = (over: object = {}) => ({
+    strategyId: candidate['strategyId'],
+    strategyVersion: candidate['strategyVersion'],
+    outcome: 'CANDIDATE',
+    reasons: [],
+    candidates: [candidate],
+    evidence: evidence(),
+    ...over,
+  });
+  const result = (e: object = evaluation(), over: object = {}) => ({
+    schemaVersion: '1.0',
+    snapshotId: candidate['snapshotId'],
+    asOf: at,
+    featureVersion: '1.0.0',
+    features: [{ name: 'H1.bias', version: '1.0.0', value: null, availableAt: at }],
+    regime: 'TREND',
+    evaluations: [e],
+    ...over,
+  });
+
+  it('accepts a complete answer', () => {
+    expect(parseContract('AnalysisResult', result())).toBeTruthy();
+  });
+  it.each<[string, object]>([
+    ['CANDIDATE without one', result(evaluation({ candidates: [] }))],
+    ['a candidate under DISABLED', result(evaluation({ outcome: 'DISABLED' }))],
+    ['evidence that is not supplied', result(evaluation({ evidence: [] }))],
+    [
+      'evidence from the future',
+      result(evaluation({ evidence: evidence({ availableAt: '2026-12-01T14:06:00Z' }) })),
+    ],
+    ['a candidate of another strategy', result(evaluation({ strategyId: 'other_v1' }))],
+    ['a candidate of another snapshot', result(evaluation(), { snapshotId: 'other' })],
+    ['an expired candidate', result(evaluation(), { asOf: '2026-12-01T15:00:00Z' })],
+    [
+      'a feature from the future',
+      result(evaluation(), {
+        features: [{ name: 'x', version: '1', value: '1.0', availableAt: '2026-12-01T14:06:00Z' }],
+      }),
+    ],
+    [
+      'inverted geometry inside an evaluation',
+      result(evaluation({ candidates: [{ ...candidate, side: 'SELL' }] })),
+    ],
+  ])('rejects %s', (_label, input) => {
+    expect(() => parseContract('AnalysisResult', input)).toThrow();
+  });
+});

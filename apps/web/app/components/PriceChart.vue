@@ -1,19 +1,32 @@
 <script setup lang="ts">
 import {
   CandlestickSeries,
+  LineStyle,
+  type AutoscaleInfo,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { formatInstant, type BarSeries, type Zone } from '~/utils/market';
+import type { Evaluation } from '~/utils/proposals';
 
-const props = defineProps<{ series: BarSeries | null; bid: string | null; zone: Zone }>();
+const props = defineProps<{
+  series: BarSeries | null;
+  bid: string | null;
+  zone: Zone;
+  proposal: Evaluation | null;
+}>();
 const host = useTemplateRef<HTMLDivElement>('host');
 let chart: IChartApi | undefined;
 let candles: ISeriesApi<'Candlestick'> | undefined;
 let bidLine: IPriceLine | undefined;
+let proposalLines: IPriceLine[] = [];
+let markers: ISeriesMarkersPluginApi<Time> | undefined;
 let shown = '';
 const scheme = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -48,6 +61,7 @@ function applyTheme(): void {
     borderVisible: false,
   });
   bidLine?.applyOptions({ color: color('gold') });
+  applyProposal();
 }
 
 /**
@@ -84,11 +98,57 @@ function applyBars(): void {
     })),
   );
   // Reset the view when the timeframe changes, but not each time a bar arrives.
-  if (series && series.timeframe !== shown) {
-    shown = series.timeframe;
-    const count = series.bars.length;
+  const view = `${series?.timeframe} ${props.proposal?.id}`;
+  if (series && view !== shown) {
+    shown = view;
+    const at = props.proposal ? Date.parse(props.proposal.barCloseAt) : Infinity;
+    const after = series.bars.findIndex((bar) => Date.parse(bar.closeAt) >= at);
+    const count = Math.min(series.bars.length, after < 0 ? Infinity : after + 30);
     chart?.timeScale().setVisibleLogicalRange({ from: count - 120, to: count + 4 });
   }
+  applyProposal();
+}
+
+/** Draws the proposed levels and marks the bar that triggered them. */
+function applyProposal(): void {
+  for (const line of proposalLines) candles?.removePriceLine(line);
+  proposalLines = [];
+  markers?.setMarkers([]);
+  const candidate = props.proposal?.evaluation.candidates[0];
+  if (!candidate || !candles) return;
+  const levels = [
+    ['Entry', candidate.entryMin, 'ink'],
+    ['Entry', candidate.entryMax, 'ink'],
+    ['Stop', candidate.stopLoss, 'bad'],
+    ['Target', candidate.takeProfit, 'good'],
+  ] as const;
+  for (const [title, price, tone] of levels)
+    proposalLines.push(
+      candles.createPriceLine({
+        price: Number(price),
+        title,
+        color: color(tone),
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+      }),
+    );
+  // The bar that contains the trigger, which on higher timeframes is a longer one.
+  const close = Date.parse(props.proposal!.barCloseAt);
+  const bar = props.series?.bars.find(
+    (b) => Date.parse(b.openAt) < close && close <= Date.parse(b.closeAt),
+  );
+  if (!bar) return;
+  const buy = candidate.side === 'BUY';
+  markers?.setMarkers([
+    {
+      time: (Date.parse(bar.openAt) / 1000 + shift()) as UTCTimestamp,
+      position: buy ? 'belowBar' : 'aboveBar',
+      shape: buy ? 'arrowUp' : 'arrowDown',
+      color: color('gold'),
+      text: 'Proposal',
+    },
+  ]);
 }
 
 function applyBid(): void {
@@ -111,7 +171,22 @@ onMounted(() => {
   candles = chart.addSeries(CandlestickSeries, {
     priceLineVisible: false,
     lastValueVisible: false,
+    // Keep stop and target on screen, not just the candles.
+    autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+      const info = original();
+      const candidate = props.proposal?.evaluation.candidates[0];
+      if (!info?.priceRange || !candidate) return info;
+      const levels = [Number(candidate.stopLoss), Number(candidate.takeProfit)];
+      return {
+        ...info,
+        priceRange: {
+          minValue: Math.min(info.priceRange.minValue, ...levels),
+          maxValue: Math.max(info.priceRange.maxValue, ...levels),
+        },
+      };
+    },
   });
+  markers = createSeriesMarkers(candles, []);
   applyTheme();
   applyFormat();
   applyBars();
@@ -124,6 +199,7 @@ onBeforeUnmount(() => {
 });
 watch(() => props.series, applyBars);
 watch(() => props.bid, applyBid);
+watch(() => props.proposal, applyProposal);
 watch(() => props.zone, applyBars);
 </script>
 

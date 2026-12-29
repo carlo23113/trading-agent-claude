@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@xau/test-fixtures": "workspace:*",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

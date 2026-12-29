@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/AnalysisResult.schema.json",
+  "title": "AnalysisResult",
+  "description": "Features and strategy evaluations for one snapshot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "snapshotId",
+    "asOf",
+    "featureVersion",
+    "features",
+    "regime",
+    "evaluations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "asOf": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "featureVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "Feature.schema.json"
+      }
+    },
+    "regime": {
+      "type": "string",
+      "enum": ["TREND", "RANGE", "UNKNOWN"]
+    },
+    "evaluations": {
+      "type": "array",
+      "items": {
+        "$ref": "StrategyEvaluation.schema.json"
+      }
+    }
+  }
+}

@@ -201,24 +201,96 @@ model Quote {
 }
 
 model MarketSnapshot {
-  id             String         @id @default(uuid(7)) @db.Uuid
-  feedId         String         @map("feed_id")
+  id             String               @id @default(uuid(7)) @db.Uuid
+  feedId         String               @map("feed_id")
   symbol         String
-  asOf           DateTime       @map("as_of") @db.Timestamptz(6)
+  asOf           DateTime             @map("as_of") @db.Timestamptz(6)
   /// Close of the M5 bar this snapshot was taken for; at most one snapshot per bar.
-  triggerCloseAt DateTime       @map("trigger_close_at") @db.Timestamptz(6)
-  specId         String         @map("spec_id") @db.Uuid
-  quoteId        String         @map("quote_id") @db.Uuid
-  featureVersion String         @map("feature_version")
+  triggerCloseAt DateTime             @map("trigger_close_at") @db.Timestamptz(6)
+  specId         String               @map("spec_id") @db.Uuid
+  quoteId        String               @map("quote_id") @db.Uuid
+  /// Market health when the snapshot was taken: status and reasons.
+  health         Json?
+  /// Database clock, comparable with bars.recorded_at. Tells a replay which revisions existed.
+  recordedAt     DateTime             @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  featureVersion String               @map("feature_version")
   status         SnapshotStatus
   /// The full MarketSnapshot contract.
   document       Json
-  contentHash    String         @map("content_hash")
-  feed           MarketFeed     @relation(fields: [feedId], references: [id], onDelete: Restrict)
-  spec           InstrumentSpec @relation(fields: [specId], references: [id], onDelete: Restrict)
-  quote          Quote          @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  contentHash    String               @map("content_hash")
+  feed           MarketFeed           @relation(fields: [feedId], references: [id], onDelete: Restrict)
+  spec           InstrumentSpec       @relation(fields: [specId], references: [id], onDelete: Restrict)
+  quote          Quote                @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  evaluations    StrategyEvaluation[]
 
   @@unique([feedId, symbol, triggerCloseAt])
   @@index([quoteId])
   @@map("market_snapshots")
+}
+
+enum EvaluationOutcome {
+  CANDIDATE
+  NO_SETUP
+  NOT_ELIGIBLE
+  DISABLED
+}
+
+enum TradeSide {
+  BUY
+  SELL
+}
+
+/// A registered strategy version. Only `enabled` may change; new code needs a new version.
+model Strategy {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  key         String               @map("strategy_key")
+  version     String
+  enabled     Boolean              @default(false)
+  description String
+  params      Json                 @map("params_json")
+  codeHash    String               @map("code_hash")
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  evaluations StrategyEvaluation[]
+
+  @@unique([key, version])
+  @@map("strategies")
+}
+
+/// What a strategy concluded about a snapshot, including why it proposed nothing.
+model StrategyEvaluation {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  snapshotId String              @map("snapshot_id") @db.Uuid
+  strategyId String              @map("strategy_id") @db.Uuid
+  outcome    EvaluationOutcome
+  reasons    String[]
+  evidence   Json                @map("evidence_json")
+  snapshot   MarketSnapshot      @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  strategy   Strategy            @relation(fields: [strategyId], references: [id], onDelete: Restrict)
+  candidates StrategyCandidate[]
+
+  @@unique([snapshotId, strategyId])
+  @@unique([id, snapshotId, strategyId])
+  @@map("strategy_evaluations")
+}
+
+/// A proposed trade. Nothing reads this table to place orders.
+model StrategyCandidate {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  evaluationId String             @map("evaluation_id") @db.Uuid
+  snapshotId   String             @map("snapshot_id") @db.Uuid
+  strategyId   String             @map("strategy_id") @db.Uuid
+  /// The contract's candidateId, derived from the setup's content.
+  fingerprint  String             @map("candidate_fingerprint")
+  side         TradeSide
+  entryMin     Decimal            @map("entry_min") @db.Decimal(24, 10)
+  entryMax     Decimal            @map("entry_max") @db.Decimal(24, 10)
+  stopLoss     Decimal            @map("sl") @db.Decimal(24, 10)
+  takeProfit   Decimal            @map("tp") @db.Decimal(24, 10)
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz(6)
+  /// The full Candidate contract.
+  document     Json
+  evaluation   StrategyEvaluation @relation(fields: [evaluationId, snapshotId, strategyId], references: [id, snapshotId, strategyId], onDelete: Restrict)
+
+  @@unique([snapshotId, strategyId, fingerprint])
+  @@map("strategy_candidates")
 }

@@ -4,6 +4,7 @@ const route = useRoute();
 const links = [
   { to: '/', label: 'Overview' },
   { to: '/chart', label: 'Chart' },
+  { to: '/proposals', label: 'Proposals' },
 ];
 
 async function signOut(): Promise<void> {

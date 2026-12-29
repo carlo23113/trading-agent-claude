@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/AnalysisRequest.schema.json",
+  "title": "AnalysisRequest",
+  "description": "Everything the analysis may use. It fetches nothing itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "snapshotId",
+    "asOf",
+    "dataStatus",
+    "instrument",
+    "quote",
+    "bars",
+    "strategies"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "snapshotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "asOf": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "dataStatus": {
+      "type": "string",
+      "enum": ["FRESH", "NOT_FRESH"],
+      "description": "Only FRESH data may produce candidates"
+    },
+    "instrument": {
+      "$ref": "Instrument.schema.json"
+    },
+    "quote": {
+      "$ref": "Quote.schema.json"
+    },
+    "bars": {
+      "type": "array",
+      "items": {
+        "$ref": "Bar.schema.json"
+      },
+      "maxItems": 5000
+    },
+    "strategies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["strategyId", "version", "codeHash", "enabled"],
+        "properties": {
+          "strategyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          },
+          "codeHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "maxItems": 20
+    }
+  }
+}

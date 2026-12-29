@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/Evidence.schema.json",
+  "title": "Evidence",
+  "description": "A fact a strategy relied on, tied to the bar that proves it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["evidenceId", "kind", "timeframe", "barOpenAt", "availableAt", "price", "features"],
+  "properties": {
+    "evidenceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["TREND", "PULLBACK", "TRIGGER", "STOP_LEVEL", "TARGET_LEVEL"]
+    },
+    "timeframe": {
+      "type": "string",
+      "enum": ["M5", "M15", "H1", "H4", "D1"]
+    },
+    "barOpenAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "Bar that establishes the fact"
+    },
+    "availableAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "When the fact could first be known"
+    },
+    "price": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+          "description": "Signed decimal string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    }
+  }
+}

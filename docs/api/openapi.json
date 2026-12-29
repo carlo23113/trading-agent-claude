@@ -285,6 +285,134 @@
         },
         "tags": ["market"]
       }
+    },
+    "/api/v1/strategies": {
+      "get": {
+        "operationId": "StrategiesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/StrategyDto" }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["strategies"]
+      }
+    },
+    "/api/v1/accounts/{id}/evaluations": {
+      "get": {
+        "operationId": "StrategiesController_evaluations",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          { "name": "limit", "required": false, "in": "query", "schema": { "type": "integer" } },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": ["CANDIDATE", "NO_SETUP", "NOT_ELIGIBLE", "DISABLED"],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/EvaluationPageDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["strategies"]
+      }
+    },
+    "/api/v1/accounts/{id}/evaluations/{evaluationId}": {
+      "get": {
+        "operationId": "StrategiesController_evaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          {
+            "name": "evaluationId",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/EvaluationDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["strategies"]
+      }
     }
   },
   "info": { "title": "XAUUSD control plane", "description": "", "version": "1", "contact": {} },
@@ -795,6 +923,7 @@
                   "features": {
                     "type": "array",
                     "items": {
+                      "description": "One computed value. Null means there is not enough history, never zero.",
                       "type": "object",
                       "additionalProperties": false,
                       "required": ["name", "version", "value", "availableAt"],
@@ -845,6 +974,193 @@
           }
         },
         "required": ["accountId", "servedAt", "health", "instrument", "quote", "snapshot"]
+      },
+      "StrategyDto": {
+        "type": "object",
+        "properties": {
+          "strategyId": { "type": "string" },
+          "version": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "description": { "type": "string" },
+          "parameters": { "type": "object", "additionalProperties": true },
+          "codeHash": { "type": "string" }
+        },
+        "required": ["strategyId", "version", "enabled", "description", "parameters", "codeHash"]
+      },
+      "EvaluationDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "snapshotId": { "type": "string", "format": "uuid" },
+          "asOf": { "type": "string", "format": "date-time" },
+          "barCloseAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Close of the M5 bar judged"
+          },
+          "source": { "type": "string", "enum": ["SIMULATED"] },
+          "evaluation": {
+            "type": "object",
+            "description": "What one strategy concluded about one snapshot, including why it proposed nothing.",
+            "additionalProperties": false,
+            "required": [
+              "strategyId",
+              "strategyVersion",
+              "outcome",
+              "reasons",
+              "candidates",
+              "evidence"
+            ],
+            "properties": {
+              "strategyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "strategyVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+              "outcome": {
+                "type": "string",
+                "enum": ["CANDIDATE", "NO_SETUP", "NOT_ELIGIBLE", "DISABLED"]
+              },
+              "reasons": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "uniqueItems": true
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "description": "Deterministic strategy proposal. The model may select but never alter it.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schemaVersion",
+                    "candidateId",
+                    "snapshotId",
+                    "strategyId",
+                    "strategyVersion",
+                    "symbol",
+                    "side",
+                    "entryType",
+                    "entryMin",
+                    "entryMax",
+                    "stopLoss",
+                    "takeProfit",
+                    "expiresAt",
+                    "evidenceIds",
+                    "invalidationCode",
+                    "regime"
+                  ],
+                  "properties": {
+                    "schemaVersion": { "type": "string", "const": "1.0" },
+                    "candidateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "strategyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "strategyVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+                    "symbol": {
+                      "type": "string",
+                      "enum": ["XAUUSD"],
+                      "description": "Canonical instrument allowlist"
+                    },
+                    "side": { "type": "string", "enum": ["BUY", "SELL"] },
+                    "entryType": { "type": "string", "enum": ["MARKET"] },
+                    "entryMin": {
+                      "type": "string",
+                      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                      "description": "Positive decimal string; never a binary float"
+                    },
+                    "entryMax": {
+                      "type": "string",
+                      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                      "description": "Positive decimal string; never a binary float"
+                    },
+                    "stopLoss": {
+                      "type": "string",
+                      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                      "description": "Positive decimal string; never a binary float"
+                    },
+                    "takeProfit": {
+                      "type": "string",
+                      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                      "description": "Positive decimal string; never a binary float"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                      "description": "UTC instant, RFC 3339 with Z suffix"
+                    },
+                    "evidenceIds": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "minItems": 1,
+                      "uniqueItems": true
+                    },
+                    "invalidationCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "regime": { "type": "string", "enum": ["TREND", "RANGE", "UNKNOWN"] }
+                  }
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "description": "A fact a strategy relied on, tied to the bar that proves it.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "evidenceId",
+                    "kind",
+                    "timeframe",
+                    "barOpenAt",
+                    "availableAt",
+                    "price",
+                    "features"
+                  ],
+                  "properties": {
+                    "evidenceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["TREND", "PULLBACK", "TRIGGER", "STOP_LEVEL", "TARGET_LEVEL"]
+                    },
+                    "timeframe": { "type": "string", "enum": ["M5", "M15", "H1", "H4", "D1"] },
+                    "barOpenAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                      "description": "Bar that establishes the fact"
+                    },
+                    "availableAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                      "description": "When the fact could first be known"
+                    },
+                    "price": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                          "description": "Signed decimal string"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "features": {
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "uniqueItems": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": ["id", "snapshotId", "asOf", "barCloseAt", "source", "evaluation"]
+      },
+      "EvaluationPageDto": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/EvaluationDto" } },
+          "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
+        },
+        "required": ["items", "nextCursor"]
       }
     }
   }
