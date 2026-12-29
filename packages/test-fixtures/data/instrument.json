@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0",
+  "symbol": "XAUUSD",
+  "brokerSymbol": "XAUUSD.sim",
+  "digits": 2,
+  "point": "0.01",
+  "tickSize": "0.01",
+  "tickValue": "1.00",
+  "contractSize": "100",
+  "volumeMin": "0.01",
+  "volumeMax": "50",
+  "volumeStep": "0.01",
+  "stopsLevelPoints": 10,
+  "freezeLevelPoints": 5,
+  "fillingModes": ["IOC"],
+  "allowedOperations": ["BUY", "SELL", "CLOSE"],
+  "marginCurrency": "USD",
+  "profitCurrency": "USD",
+  "version": 1,
+  "capturedAt": "2026-12-01T00:00:00Z",
+  "source": "SIMULATED"
+}

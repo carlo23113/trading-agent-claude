@@ -1,0 +1,27 @@
+{
+  "name": "@xau/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "dev": "node --watch dist/main.js",
+    "build:watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.7.6",
+    "@nestjs/core": "12.7.6",
+    "@xau/config": "workspace:*",
+    "ioredis": "6.2.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

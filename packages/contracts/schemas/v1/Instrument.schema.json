@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/Instrument.schema.json",
+  "title": "Instrument",
+  "description": "Broker-reported instrument specification. Never hard-code these values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "symbol",
+    "brokerSymbol",
+    "digits",
+    "point",
+    "tickSize",
+    "tickValue",
+    "contractSize",
+    "volumeMin",
+    "volumeMax",
+    "volumeStep",
+    "stopsLevelPoints",
+    "freezeLevelPoints",
+    "fillingModes",
+    "allowedOperations",
+    "marginCurrency",
+    "profitCurrency",
+    "version",
+    "capturedAt",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "symbol": {
+      "type": "string",
+      "enum": ["XAUUSD"],
+      "description": "Canonical instrument allowlist"
+    },
+    "brokerSymbol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Broker-specific alias"
+    },
+    "digits": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "point": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "tickSize": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "tickValue": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "contractSize": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "volumeMin": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "volumeMax": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "volumeStep": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "stopsLevelPoints": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "freezeLevelPoints": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fillingModes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["FOK", "IOC", "RETURN"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "allowedOperations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["BUY", "SELL", "CLOSE"]
+      },
+      "uniqueItems": true
+    },
+    "marginCurrency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "profitCurrency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+      "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+    }
+  }
+}

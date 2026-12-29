@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0",
+  "action": "SELECT",
+  "snapshotId": "snapshot-1",
+  "candidateId": "c-001",
+  "evidenceIds": ["h1-trend-1"],
+  "reasonCode": "SETUP_ELIGIBLE",
+  "summary": "Synthetic example only."
+}

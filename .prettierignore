@@ -1,0 +1,9 @@
+README.md
+pnpm-lock.yaml
+dist
+.nuxt
+.output
+.venv
+apps/api/src/generated
+playwright-report
+test-results

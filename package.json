@@ -1,0 +1,44 @@
+{
+  "name": "xauusd-ai-trader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "env:init": "node scripts/dev/init-env.mjs",
+    "contracts:generate": "pnpm build:libs && node scripts/dev/generate-contracts.mjs",
+    "contracts:check": "node scripts/verify/contracts-drift.mjs",
+    "build": "pnpm -r build",
+    "db:migrate:dev": "pnpm --filter @xau/api db:migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @xau/api db:migrate:deploy",
+    "db:seed:fixtures": "pnpm build:libs && pnpm --filter @xau/api db:seed",
+    "dev": "node scripts/dev/run.mjs",
+    "lint": "eslint . && prettier --check . && node scripts/verify/py.mjs lint",
+    "format": "prettier --write . && node scripts/verify/py.mjs format",
+    "typecheck": "pnpm build:libs && pnpm -r --parallel typecheck && node scripts/verify/py.mjs typecheck",
+    "test": "pnpm build:libs && pnpm test:unit && pnpm test:python",
+    "test:unit": "pnpm -r --parallel test",
+    "test:python": "node scripts/verify/py.mjs test",
+    "test:integration": "pnpm --filter @xau/api test:integration",
+    "test:e2e": "pnpm build && playwright test",
+    "build:libs": "pnpm --filter './packages/*' --filter @xau/api --filter @xau/worker build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-vue": "10.14.0",
+    "globals": "17.15.1",
+    "json-schema-to-typescript": "17.0.2",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vue-eslint-parser": "10.5.1"
+  }
+}

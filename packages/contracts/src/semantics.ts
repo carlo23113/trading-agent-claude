@@ -1,0 +1,136 @@
+import type { ContractMap, ContractName } from './generated/schemas.js';
+import type {
+  ApprovedIntent,
+  Bar,
+  Candidate,
+  Decision,
+  Instrument,
+  MarketSnapshot,
+  Quote,
+} from './generated/types.js';
+import type { ContractIssue } from './validate.js';
+
+/** Exact comparison of decimal strings, without going through binary floats. */
+export function compareDecimal(a: string, b: string): -1 | 0 | 1 {
+  const scale = 20; // the widest fraction the schema patterns accept is 19 digits
+  const toUnits = (value: string): bigint => {
+    const negative = value.startsWith('-');
+    const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
+    const units = BigInt(whole + fraction.padEnd(scale, '0'));
+    return negative ? -units : units;
+  };
+  const [x, y] = [toUnits(a), toUnits(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+const lt = (a: string, b: string): boolean => compareDecimal(a, b) < 0;
+const after = (a: string, b: string): boolean => Date.parse(a) > Date.parse(b);
+
+/** stop < entry range < target for BUY; mirrored for SELL. */
+function geometry(
+  side: 'BUY' | 'SELL',
+  entryMin: string,
+  entryMax: string,
+  stopLoss: string,
+  takeProfit: string,
+): ContractIssue[] {
+  const issues: ContractIssue[] = [];
+  if (lt(entryMax, entryMin)) issues.push({ path: '/entryMin', message: 'must be <= entryMax' });
+  const [low, high] = side === 'BUY' ? [stopLoss, takeProfit] : [takeProfit, stopLoss];
+  if (!lt(low, entryMin) || !lt(entryMax, high)) {
+    issues.push({ path: '/stopLoss', message: `stop/target geometry is invalid for ${side}` });
+  }
+  return issues;
+}
+
+const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] } = {
+  Quote: (q: Quote) =>
+    lt(q.bid, q.ask) ? [] : [{ path: '/bid', message: 'must be below ask (inverted quote)' }],
+
+  Bar: (b: Bar) => {
+    const issues: ContractIssue[] = [];
+    if ([b.open, b.close, b.low].some((p) => lt(b.high, p)))
+      issues.push({ path: '/high', message: 'must be the highest price' });
+    if ([b.open, b.close, b.high].some((p) => lt(p, b.low)))
+      issues.push({ path: '/low', message: 'must be the lowest price' });
+    if (!after(b.closeAt, b.openAt))
+      issues.push({ path: '/closeAt', message: 'must be after openAt' });
+    if (after(b.closeAt, b.availableAt))
+      issues.push({ path: '/availableAt', message: 'must not precede closeAt' });
+    return issues;
+  },
+
+  Instrument: (i: Instrument) =>
+    lt(i.volumeMax, i.volumeMin) ? [{ path: '/volumeMax', message: 'must be >= volumeMin' }] : [],
+
+  MarketSnapshot: (s: MarketSnapshot) => [
+    ...s.bars.flatMap((b, n) =>
+      after(b.availableAt, s.asOf) || after(b.closeAt, s.asOf)
+        ? [{ path: `/bars/${n}`, message: 'was not available at asOf (look-ahead)' }]
+        : [],
+    ),
+    ...s.features.flatMap((f, n) =>
+      after(f.availableAt, s.asOf)
+        ? [{ path: `/features/${n}`, message: 'was not available at asOf (look-ahead)' }]
+        : [],
+    ),
+  ],
+
+  Candidate: (c: Candidate) => geometry(c.side, c.entryMin, c.entryMax, c.stopLoss, c.takeProfit),
+
+  Decision: (d: Decision) => {
+    const issues: ContractIssue[] = [];
+    if (d.action === 'WAIT' && d.candidateId !== null)
+      issues.push({ path: '/candidateId', message: 'must be null for WAIT' });
+    if (d.action === 'WAIT' && d.reasonCode === 'SETUP_ELIGIBLE')
+      issues.push({ path: '/reasonCode', message: 'SETUP_ELIGIBLE is only valid for SELECT' });
+    if (d.action === 'SELECT') {
+      if (d.candidateId === null)
+        issues.push({ path: '/candidateId', message: 'is required for SELECT' });
+      if (d.evidenceIds.length === 0)
+        issues.push({ path: '/evidenceIds', message: 'must not be empty for SELECT' });
+      if (d.reasonCode !== 'SETUP_ELIGIBLE')
+        issues.push({ path: '/reasonCode', message: 'must be SETUP_ELIGIBLE for SELECT' });
+    }
+    return issues;
+  },
+
+  ApprovedIntent: (i: ApprovedIntent) => {
+    const issues: ContractIssue[] = [];
+    const need = (...fields: (keyof ApprovedIntent)[]): void => {
+      for (const f of fields)
+        if (i[f] === null)
+          issues.push({ path: `/${f}`, message: `is required for ${i.operation}` });
+    };
+    if (!after(i.expiresAt, i.approvedAt))
+      issues.push({ path: '/expiresAt', message: 'must be after approvedAt' });
+    switch (i.operation) {
+      case 'OPEN':
+        need('side', 'quantity', 'entryMin', 'entryMax', 'stopLoss', 'takeProfit');
+        need('snapshotId', 'candidateId');
+        if (i.targetPositionId !== null)
+          issues.push({ path: '/targetPositionId', message: 'must be null for OPEN' });
+        if (i.side && i.entryMin && i.entryMax && i.stopLoss && i.takeProfit)
+          issues.push(...geometry(i.side, i.entryMin, i.entryMax, i.stopLoss, i.takeProfit));
+        break;
+      case 'REDUCE':
+      case 'CLOSE':
+        need('targetPositionId', 'quantity');
+        break;
+      case 'MODIFY_PROTECTION':
+        need('targetPositionId', 'stopLoss', 'takeProfit');
+        break;
+      case 'CANCEL':
+        need('targetOrderId');
+        break;
+    }
+    return issues;
+  },
+};
+
+export function semanticIssues<N extends ContractName>(
+  name: N,
+  value: ContractMap[N],
+): ContractIssue[] {
+  return rules[name]?.(value) ?? [];
+}

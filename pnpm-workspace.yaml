@@ -1,0 +1,26 @@
+packages:
+  - apps/*
+  - packages/*
+saveExact: true
+strictPeerDependencies: false
+# Supply-chain control: refuse releases younger than three days. Do not add exclusions casually.
+minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  # Security fix (GHSA-q5xr-2c22-5qfr and others). Old enough from 30 Dec 2026 18:30 UTC; then delete.
+  - node-forge@1.5.0
+allowBuilds:
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  argon2: false
+  esbuild: false
+  prisma: false
+permissions:
+  vue-router:
+    skills: false
+# Patched releases for high-severity advisories in transitive tooling. Remove each one once
+# Nuxt or Prisma depends on a fixed version itself.
+overrides:
+  effect@3: ^3.22.1
+  mysql2@3: ^3.25.0
+  node-forge@1: 1.5.0
+  tar@7: ^8.0.2

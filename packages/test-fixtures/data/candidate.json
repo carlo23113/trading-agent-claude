@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0",
+  "candidateId": "c-001",
+  "snapshotId": "snapshot-1",
+  "strategyId": "trend_pullback_v1",
+  "strategyVersion": "1.0.0",
+  "symbol": "XAUUSD",
+  "side": "BUY",
+  "entryType": "MARKET",
+  "entryMin": "3999.80",
+  "entryMax": "4000.20",
+  "stopLoss": "3990.00",
+  "takeProfit": "4030.00",
+  "expiresAt": "2026-12-01T14:06:00Z",
+  "evidenceIds": ["h1-trend-1", "m5-trigger-1"],
+  "invalidationCode": "SWING_BREAK",
+  "regime": "TREND"
+}

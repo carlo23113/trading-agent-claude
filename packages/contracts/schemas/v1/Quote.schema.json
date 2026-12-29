@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/Quote.schema.json",
+  "title": "Quote",
+  "description": "Executable two-sided quote. bid < ask is enforced semantically.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "symbol",
+    "brokerSymbol",
+    "bid",
+    "ask",
+    "brokerAt",
+    "receivedAt",
+    "sequence",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "symbol": {
+      "type": "string",
+      "enum": ["XAUUSD"],
+      "description": "Canonical instrument allowlist"
+    },
+    "brokerSymbol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Broker-specific alias"
+    },
+    "bid": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "ask": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "brokerAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+      "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+    }
+  }
+}

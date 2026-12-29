@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "id": "snapshot-1",
+  "symbol": "XAUUSD",
+  "asOf": "2026-12-01T14:05:01Z",
+  "quoteId": "quote-1",
+  "instrumentVersion": 1,
+  "bars": [
+    {
+      "timeframe": "M5",
+      "openAt": "2026-12-01T13:50:00Z",
+      "closeAt": "2026-12-01T13:55:00Z",
+      "availableAt": "2026-12-01T13:55:00Z",
+      "revision": 0
+    },
+    {
+      "timeframe": "M5",
+      "openAt": "2026-12-01T13:55:00Z",
+      "closeAt": "2026-12-01T14:00:00Z",
+      "availableAt": "2026-12-01T14:00:00Z",
+      "revision": 0
+    },
+    {
+      "timeframe": "M5",
+      "openAt": "2026-12-01T14:00:00Z",
+      "closeAt": "2026-12-01T14:05:00Z",
+      "availableAt": "2026-12-01T14:05:00Z",
+      "revision": 0
+    }
+  ],
+  "featureVersion": "0.0.0",
+  "features": [
+    {
+      "name": "atr_14",
+      "version": "0.0.0",
+      "value": null,
+      "availableAt": "2026-12-01T14:05:00Z"
+    }
+  ],
+  "regime": "UNKNOWN",
+  "macroSnapshotId": null,
+  "missingFields": ["atr_14"],
+  "status": "INCOMPLETE",
+  "contentHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "source": "SIMULATED"
+}

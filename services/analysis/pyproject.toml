@@ -1,0 +1,29 @@
+[project]
+name = "xau-analysis"
+version = "0.1.0"
+description = "Read-only market analysis service"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi==0.168.5", "pydantic==2.14.4", "pydantic-settings==2.16.4", "uvicorn==0.58.0"]
+
+[dependency-groups]
+dev = ["httpx2==2.18.2", "mypy==2.5.0", "pytest==9.2.0", "ruff==0.17.8", "datamodel-code-generator==0.117.0"]
+
+[tool.uv]
+package = false
+exclude-newer = "3 days"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "DTZ", "RUF"]
+per-file-ignores = { "tests/*" = ["S101"], "scripts/*" = ["S603", "S607"], "app/models/contracts.py" = ["ALL"] }
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]

@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/Bar.schema.json",
+  "title": "Bar",
+  "description": "OHLC bar. availableAt is the earliest instant a decision may use it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "symbol",
+    "brokerSymbol",
+    "timeframe",
+    "openAt",
+    "closeAt",
+    "availableAt",
+    "open",
+    "high",
+    "low",
+    "close",
+    "tickVolume",
+    "spreadPoints",
+    "closed",
+    "revision",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "symbol": {
+      "type": "string",
+      "enum": ["XAUUSD"],
+      "description": "Canonical instrument allowlist"
+    },
+    "brokerSymbol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Broker-specific alias"
+    },
+    "timeframe": {
+      "type": "string",
+      "enum": ["M5", "M15", "H1", "H4", "D1"]
+    },
+    "openAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "closeAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "availableAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "open": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "high": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "low": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "close": {
+      "type": "string",
+      "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+      "description": "Positive decimal string; never a binary float"
+    },
+    "tickVolume": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spreadPoints": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "closed": {
+      "type": "boolean"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+      "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+    }
+  }
+}

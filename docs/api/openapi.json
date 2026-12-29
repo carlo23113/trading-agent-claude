@@ -1,0 +1,281 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "HealthController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/HealthDto" } }
+            }
+          }
+        },
+        "tags": ["health"]
+      }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ReadinessDto" } }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ReadinessDto" } }
+            }
+          }
+        },
+        "tags": ["health"]
+      }
+    },
+    "/api/v1/system/status": {
+      "get": {
+        "operationId": "HealthController_system",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SystemStatusDto" } }
+            }
+          }
+        },
+        "tags": ["health"]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LoginDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": { "description": "" },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/accounts/{id}/status": {
+      "get": {
+        "operationId": "AccountsController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AccountStatusDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["accounts"]
+      }
+    }
+  },
+  "info": { "title": "XAUUSD control plane", "description": "", "version": "1", "contact": {} },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "HealthDto": {
+        "type": "object",
+        "properties": { "status": { "type": "string", "enum": ["ok"] } },
+        "required": ["status"]
+      },
+      "ReadinessChecksDto": {
+        "type": "object",
+        "properties": {
+          "database": { "type": "string", "enum": ["up", "down"] },
+          "redis": { "type": "string", "enum": ["up", "down"] },
+          "analysis": { "type": "string", "enum": ["up", "down"] }
+        },
+        "required": ["database", "redis", "analysis"]
+      },
+      "ReadinessDto": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ready", "degraded", "unavailable"] },
+          "checks": { "$ref": "#/components/schemas/ReadinessChecksDto" }
+        },
+        "required": ["status", "checks"]
+      },
+      "SystemStatusDto": {
+        "type": "object",
+        "properties": {
+          "requestedMode": { "type": "string", "enum": ["BACKTEST", "PAPER", "DEMO"] },
+          "effectiveMode": { "type": "string", "enum": ["BACKTEST", "PAPER", "DEMO"] },
+          "executionSource": { "type": "string", "enum": ["SIMULATED"] },
+          "startsPaused": { "type": "boolean" },
+          "liveCapable": { "type": "boolean" },
+          "symbol": { "type": "string" },
+          "displayTimezone": { "type": "string" }
+        },
+        "required": [
+          "requestedMode",
+          "effectiveMode",
+          "executionSource",
+          "startsPaused",
+          "liveCapable",
+          "symbol",
+          "displayTimezone"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "format": "email", "maxLength": 254 },
+          "password": { "type": "string", "maxLength": 256 }
+        },
+        "required": ["email", "password"]
+      },
+      "UserDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string" },
+          "role": { "type": "string", "enum": ["OWNER", "VIEWER", "REVIEWER"] }
+        },
+        "required": ["id", "email", "role"]
+      },
+      "ErrorDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string", "example": "UNAUTHENTICATED" },
+          "message": { "type": "string" },
+          "correlationId": { "type": "string", "format": "uuid" },
+          "details": {
+            "type": "array",
+            "items": { "type": "object", "additionalProperties": true }
+          }
+        },
+        "required": ["code", "message", "correlationId", "details"]
+      },
+      "AccountStatusDto": {
+        "type": "object",
+        "properties": {
+          "accountId": { "type": "string", "format": "uuid" },
+          "mode": { "type": "string", "enum": ["BACKTEST", "PAPER", "DEMO"] },
+          "runState": { "type": "string", "enum": ["PAUSED", "RUNNING", "HALTED"] },
+          "stopEpoch": { "type": "integer" },
+          "maskedAccount": { "type": "string" },
+          "currency": { "type": "string" },
+          "brokerConnectivity": {
+            "type": "string",
+            "enum": ["UNAVAILABLE"],
+            "description": "No broker or feed exists in Phase 0"
+          },
+          "marketData": { "type": "string", "enum": ["UNAVAILABLE"] },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "accountId",
+          "mode",
+          "runState",
+          "stopEpoch",
+          "maskedAccount",
+          "currency",
+          "brokerConnectivity",
+          "marketData",
+          "updatedAt"
+        ]
+      }
+    }
+  }
+}

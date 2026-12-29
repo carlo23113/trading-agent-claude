@@ -1,0 +1,144 @@
+import { z } from 'zod';
+
+/**
+ * Build-time capability. There is no live execution code in this repository, and no
+ * environment variable can change this constant.
+ */
+export const LIVE_EXECUTION_COMPILED = false as const;
+
+export type EffectiveMode = 'BACKTEST' | 'PAPER' | 'DEMO';
+
+export class ConfigError extends Error {
+  constructor(readonly issues: string[]) {
+    super(`Invalid configuration:\n  - ${issues.join('\n  - ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+// Strict on purpose: "TRUE", "1" or "yes" must never be guessed at for a safety flag.
+const flag = z.enum(['true', 'false']).transform((v) => v === 'true');
+const blankable = z.string().trim().default('');
+const url = (...protocols: string[]) =>
+  z.string().refine((v) => URL.canParse(v) && protocols.includes(new URL(v).protocol), {
+    message: `must be a URL using ${protocols.join(' or ')}`,
+  });
+const timezone = z.string().refine(
+  (tz) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  { message: 'must be an IANA time zone' },
+);
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']),
+  APP_ENV: z.enum(['local', 'ci', 'staging', 'production']),
+  TRADING_MODE: z.enum(['BACKTEST', 'PAPER', 'DEMO', 'LIVE']),
+  START_PAUSED: flag,
+  ALLOW_LIVE_TRADING: flag,
+  LIVE_EXECUTION_COMPILED: flag,
+  DEFAULT_SYMBOL: z.literal('XAUUSD'),
+  DISPLAY_TIMEZONE: timezone,
+  RISK_DAY_TIMEZONE: timezone,
+  EXECUTION_ADAPTER: z.enum(['SIMULATOR', 'MT5']),
+  MARKET_DATA_ADAPTER: z.enum(['FIXTURE', 'MT5']),
+  CALENDAR_PROVIDER: z.enum(['FIXTURE']),
+  LLM_PROVIDER: z.enum(['MOCK']),
+  DATABASE_URL: url('postgresql:', 'postgres:'),
+  REDIS_URL: url('redis:', 'rediss:'),
+  ANALYSIS_BASE_URL: url('http:', 'https:'),
+  API_HOST: z.string().default('127.0.0.1'),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  WEB_ORIGIN: url('http:', 'https:'),
+  SESSION_SECRET: z.string().min(32, 'must be at least 32 characters; run `pnpm env:init`'),
+  SESSION_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(480),
+  MT5_BRIDGE_BASE_URL: blankable,
+  MT5_EXPECTED_DEMO_ACCOUNT: blankable,
+  MT5_EXPECTED_DEMO_SERVER: blankable,
+});
+
+export interface AppConfig {
+  nodeEnv: 'development' | 'test' | 'production';
+  appEnv: 'local' | 'ci' | 'staging' | 'production';
+  requestedMode: 'BACKTEST' | 'PAPER' | 'DEMO';
+  /** What the system actually is. Labels and records use this, never requestedMode. */
+  effectiveMode: EffectiveMode;
+  startPaused: true;
+  liveExecutionCompiled: typeof LIVE_EXECUTION_COMPILED;
+  symbol: 'XAUUSD';
+  displayTimezone: string;
+  riskDayTimezone: string;
+  executionAdapter: 'SIMULATOR';
+  databaseUrl: string;
+  redisUrl: string;
+  analysisBaseUrl: string;
+  apiHost: string;
+  apiPort: number;
+  webOrigin: string;
+  sessionSecret: string;
+  sessionTtlMinutes: number;
+  secureCookies: boolean;
+}
+
+/** Validates the environment and resolves the effective mode. Any doubt is an error. */
+export function loadConfig(env: Record<string, string | undefined>): AppConfig {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    // Paths and messages only: a rejected value could be a secret.
+    throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+  }
+  const e = parsed.data;
+  const issues: string[] = [];
+
+  if (e.TRADING_MODE === 'LIVE')
+    issues.push('TRADING_MODE: LIVE is refused; this build has no live execution capability');
+  if (e.ALLOW_LIVE_TRADING)
+    issues.push('ALLOW_LIVE_TRADING: must be false; live trading is not implemented');
+  if (e.LIVE_EXECUTION_COMPILED)
+    issues.push(
+      'LIVE_EXECUTION_COMPILED: must be false; an environment variable cannot add a build-time capability',
+    );
+  if (!e.START_PAUSED)
+    issues.push('START_PAUSED: must be true; entries start only on an operator command');
+  if (e.EXECUTION_ADAPTER === 'MT5')
+    issues.push('EXECUTION_ADAPTER: MT5 is not implemented in this release; use SIMULATOR');
+  if (e.MARKET_DATA_ADAPTER === 'MT5')
+    issues.push('MARKET_DATA_ADAPTER: MT5 is not implemented in this release; use FIXTURE');
+
+  const deployed = e.APP_ENV === 'staging' || e.APP_ENV === 'production';
+  if (deployed) {
+    if (e.DATABASE_URL.includes('local_dev_only'))
+      issues.push('DATABASE_URL: the local development password is not allowed outside local/ci');
+    if (!e.WEB_ORIGIN.startsWith('https:'))
+      issues.push('WEB_ORIGIN: must use https outside local/ci');
+    if (e.NODE_ENV !== 'production') issues.push('NODE_ENV: must be production outside local/ci');
+  }
+  if (issues.length > 0 || e.TRADING_MODE === 'LIVE') throw new ConfigError(issues);
+
+  return {
+    nodeEnv: e.NODE_ENV,
+    appEnv: e.APP_ENV,
+    requestedMode: e.TRADING_MODE,
+    // Only the simulator exists, so a DEMO target still resolves to PAPER.
+    effectiveMode: e.TRADING_MODE === 'BACKTEST' ? 'BACKTEST' : 'PAPER',
+    startPaused: true,
+    liveExecutionCompiled: LIVE_EXECUTION_COMPILED,
+    symbol: e.DEFAULT_SYMBOL,
+    displayTimezone: e.DISPLAY_TIMEZONE,
+    riskDayTimezone: e.RISK_DAY_TIMEZONE,
+    executionAdapter: 'SIMULATOR',
+    databaseUrl: e.DATABASE_URL,
+    redisUrl: e.REDIS_URL,
+    analysisBaseUrl: e.ANALYSIS_BASE_URL,
+    apiHost: e.API_HOST,
+    apiPort: e.API_PORT,
+    webOrigin: new URL(e.WEB_ORIGIN).origin,
+    sessionSecret: e.SESSION_SECRET,
+    sessionTtlMinutes: e.SESSION_TTL_MINUTES,
+    secureCookies: new URL(e.WEB_ORIGIN).protocol === 'https:',
+  };
+}

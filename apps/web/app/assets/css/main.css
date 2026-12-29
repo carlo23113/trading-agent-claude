@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-ink: light-dark(#1c1a16, #ece7dc);
+  --color-muted: light-dark(#625c50, #a39c8d);
+  --color-page: light-dark(#f7f5f0, #12110f);
+  --color-panel: light-dark(#ffffff, #1b1a17);
+  --color-line: light-dark(#ddd8cc, #35322c);
+  --color-gold: light-dark(#8a6400, #e0b34a);
+  --color-good: light-dark(#1f6b3a, #6fcf8f);
+  --color-bad: light-dark(#a8281c, #ff8f80);
+}
+
+:root {
+  color-scheme: light dark;
+}
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}

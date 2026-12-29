@@ -1,0 +1,205 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/ApprovedIntent.schema.json",
+  "title": "ApprovedIntent",
+  "description": "Server-authorised, expiring, immutable instruction scoped to one account, mode and instrument.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "intentId",
+    "idempotencyKey",
+    "accountId",
+    "mode",
+    "symbol",
+    "operation",
+    "side",
+    "quantity",
+    "entryMin",
+    "entryMax",
+    "stopLoss",
+    "takeProfit",
+    "snapshotId",
+    "candidateId",
+    "targetPositionId",
+    "targetOrderId",
+    "policyHash",
+    "stopEpoch",
+    "approvedAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "intentId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["BACKTEST", "PAPER", "DEMO"],
+      "description": "Executable modes. LIVE is deliberately not representable."
+    },
+    "symbol": {
+      "type": "string",
+      "enum": ["XAUUSD"],
+      "description": "Canonical instrument allowlist"
+    },
+    "operation": {
+      "type": "string",
+      "enum": ["OPEN", "REDUCE", "MODIFY_PROTECTION", "CLOSE", "CANCEL"]
+    },
+    "side": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": ["BUY", "SELL"]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+          "description": "Positive decimal string; never a binary float"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "entryMin": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+          "description": "Positive decimal string; never a binary float"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "entryMax": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+          "description": "Positive decimal string; never a binary float"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stopLoss": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+          "description": "Positive decimal string; never a binary float"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "takeProfit": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+          "description": "Positive decimal string; never a binary float"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "snapshotId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "candidateId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targetPositionId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targetOrderId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policyHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "stopEpoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/AccountSnapshot.schema.json",
+  "title": "AccountSnapshot",
+  "description": "Point-in-time account state including the broker-reported trade mode.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "accountId",
+    "mode",
+    "brokerServer",
+    "brokerTradeMode",
+    "currency",
+    "brokerAt",
+    "receivedAt",
+    "equity",
+    "balance",
+    "marginFree",
+    "marginUsed",
+    "positionsFingerprint",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["BACKTEST", "PAPER", "DEMO"],
+      "description": "Executable modes. LIVE is deliberately not representable."
+    },
+    "brokerServer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "brokerTradeMode": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO", "CONTEST", "REAL"],
+      "description": "From broker metadata, never from an account name"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "brokerAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "equity": {
+      "type": "string",
+      "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+      "description": "Signed decimal string"
+    },
+    "balance": {
+      "type": "string",
+      "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+      "description": "Signed decimal string"
+    },
+    "marginFree": {
+      "type": "string",
+      "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+      "description": "Signed decimal string"
+    },
+    "marginUsed": {
+      "type": "string",
+      "pattern": "^\\d{1,14}(\\.\\d{1,10})?$",
+      "description": "Non-negative decimal string"
+    },
+    "positionsFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+      "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+    }
+  }
+}

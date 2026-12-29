@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { describe, expect, it } from 'vitest';
+import { LIVE_EXECUTION_COMPILED, loadConfig } from '../src/index.js';
+
+const example = parseEnv(
+  readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'),
+) as Record<string, string>;
+const env = (over: Record<string, string | undefined> = {}) => ({
+  ...example,
+  SESSION_SECRET: 'x'.repeat(32),
+  ...over,
+});
+
+describe('defaults', () => {
+  it('resolves .env.example to paused PAPER even though the target is DEMO', () => {
+    const config = loadConfig(env());
+    expect(config.requestedMode).toBe('DEMO');
+    expect(config.effectiveMode).toBe('PAPER');
+    expect(config.startPaused).toBe(true);
+    expect(config.liveExecutionCompiled).toBe(false);
+  });
+  it('keeps BACKTEST distinct from PAPER', () => {
+    expect(loadConfig(env({ TRADING_MODE: 'BACKTEST' })).effectiveMode).toBe('BACKTEST');
+  });
+  it('ships no secret in .env.example', () => {
+    for (const key of [
+      'SESSION_SECRET',
+      'OPENAI_API_KEY',
+      'CALENDAR_API_KEY',
+      'TELEGRAM_BOT_TOKEN',
+    ])
+      expect(example[key], key).toBe('');
+    expect(() => loadConfig(example)).toThrow(/SESSION_SECRET/);
+  });
+});
+
+describe('live mode is impossible', () => {
+  it.each([
+    [{ TRADING_MODE: 'LIVE' }, /TRADING_MODE: LIVE is refused/],
+    [{ ALLOW_LIVE_TRADING: 'true' }, /ALLOW_LIVE_TRADING/],
+    [{ LIVE_EXECUTION_COMPILED: 'true' }, /cannot add a build-time capability/],
+    [
+      { TRADING_MODE: 'LIVE', ALLOW_LIVE_TRADING: 'true', LIVE_EXECUTION_COMPILED: 'true' },
+      /LIVE is refused/,
+    ],
+    [{ EXECUTION_ADAPTER: 'MT5' }, /MT5 is not implemented/],
+    [{ START_PAUSED: 'false' }, /START_PAUSED/],
+  ])('refuses %o', (over, message) => {
+    expect(() => loadConfig(env(over))).toThrow(message);
+  });
+  it('has a compiled constant that is false', () => {
+    expect(LIVE_EXECUTION_COMPILED).toBe(false);
+  });
+});
+
+describe('strictness', () => {
+  it.each(['TRUE', '1', 'yes', ''])('rejects ambiguous boolean %j', (value) => {
+    expect(() => loadConfig(env({ ALLOW_LIVE_TRADING: value }))).toThrow(/ALLOW_LIVE_TRADING/);
+  });
+  it('rejects missing safety flags instead of defaulting them', () => {
+    expect(() => loadConfig(env({ START_PAUSED: undefined }))).toThrow(/START_PAUSED/);
+  });
+  it('rejects insecure defaults when deployed', () => {
+    expect(() => loadConfig(env({ APP_ENV: 'production' }))).toThrow(
+      /DATABASE_URL[\s\S]*WEB_ORIGIN[\s\S]*NODE_ENV/,
+    );
+  });
+  it('never echoes a rejected value', () => {
+    expect(() => loadConfig(env({ SESSION_SECRET: 'short-secret' }))).toThrow(
+      expect.not.objectContaining({ message: expect.stringContaining('short-secret') }),
+    );
+  });
+  it('rejects unknown time zones', () => {
+    expect(() => loadConfig(env({ DISPLAY_TIMEZONE: 'Asia/Nowhere' }))).toThrow(/IANA/);
+  });
+});

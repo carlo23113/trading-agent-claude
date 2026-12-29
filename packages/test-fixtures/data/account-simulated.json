@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0",
+  "accountId": "sim-account-1",
+  "mode": "PAPER",
+  "brokerServer": "simulator",
+  "brokerTradeMode": "SIMULATED",
+  "currency": "USD",
+  "brokerAt": "2026-12-01T14:05:01Z",
+  "receivedAt": "2026-12-01T14:05:01Z",
+  "equity": "10000.00",
+  "balance": "10000.00",
+  "marginFree": "10000.00",
+  "marginUsed": "0",
+  "positionsFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+  "source": "SIMULATED"
+}

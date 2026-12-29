@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0",
+  "intentId": "intent-1",
+  "idempotencyKey": "idem-1",
+  "accountId": "sim-account-1",
+  "mode": "PAPER",
+  "symbol": "XAUUSD",
+  "operation": "OPEN",
+  "side": "BUY",
+  "quantity": "0.02",
+  "entryMin": "3999.80",
+  "entryMax": "4000.20",
+  "stopLoss": "3990.00",
+  "takeProfit": "4030.00",
+  "snapshotId": "snapshot-1",
+  "candidateId": "c-001",
+  "targetPositionId": null,
+  "targetOrderId": null,
+  "policyHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "stopEpoch": 0,
+  "approvedAt": "2026-12-01T14:05:02Z",
+  "expiresAt": "2026-12-01T14:05:32Z"
+}

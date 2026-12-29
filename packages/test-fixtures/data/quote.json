@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0",
+  "id": "quote-1",
+  "symbol": "XAUUSD",
+  "brokerSymbol": "XAUUSD.sim",
+  "bid": "3999.90",
+  "ask": "4000.10",
+  "brokerAt": "2026-12-01T14:05:01Z",
+  "receivedAt": "2026-12-01T14:05:01.050Z",
+  "sequence": 1,
+  "source": "SIMULATED"
+}
