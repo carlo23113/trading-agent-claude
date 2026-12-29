@@ -87,6 +87,16 @@ describe('strictness', () => {
   it('refuses an analysis timeout that would make quotes stale', () => {
     expect(() => loadConfig(env({ ANALYSIS_TIMEOUT_MS: '2000' }))).toThrow(/ANALYSIS_TIMEOUT_MS/);
   });
+  it('requires every cost assumption of the paper broker', () => {
+    for (const name of [
+      'SIMULATOR_STARTING_BALANCE',
+      'SIMULATOR_COMMISSION_PER_LOT_SIDE',
+      'SIMULATOR_SLIPPAGE_POINTS',
+      'SIMULATOR_LEVERAGE',
+    ])
+      expect(() => loadConfig(env({ [name]: undefined })), name).toThrow(name);
+    expect(() => loadConfig(env({ SIMULATOR_LEVERAGE: '0' }))).toThrow(/LEVERAGE/);
+  });
   it('requires every model limit, and accepts no provider but the fake one', () => {
     for (const name of ['LLM_PROVIDER', 'LLM_TIMEOUT_MS', 'LLM_MAX_TOOL_CALLS', 'LLM_MAX_TOKENS'])
       expect(() => loadConfig(env({ [name]: undefined })), name).toThrow(name);

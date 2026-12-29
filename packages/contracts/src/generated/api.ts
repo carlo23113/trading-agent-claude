@@ -256,6 +256,150 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/accounts/{id}/risk': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TradingController_risk'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/positions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TradingController_positions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TradingController_orders'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/risk-policies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TradingController_policies'];
+    put?: never;
+    post: operations['TradingController_createPolicy'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/controls/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TradingController_start'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/controls/pause': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TradingController_pause'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/controls/halt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TradingController_halt'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/controls/flatten': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TradingController_flatten'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/accounts/{id}/controls/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TradingController_review'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -714,6 +858,11 @@ export interface components {
       latencyMs: number | null;
       toolCalls: components['schemas']['ToolCallDto'][];
     };
+    RiskVerdictDto: {
+      /** @enum {string} */
+      verdict: 'APPROVED' | 'REJECTED';
+      reasons: string[];
+    };
     DecisionDto: {
       /** Format: uuid */
       id: string;
@@ -775,11 +924,225 @@ export interface components {
         regime: 'TREND' | 'RANGE' | 'UNKNOWN';
       } | null;
       run: components['schemas']['DecisionRunDto'];
+      /** @description Null until checked */
+      riskCheck: components['schemas']['RiskVerdictDto'] | null;
     };
     DecisionPageDto: {
       items: components['schemas']['DecisionDto'][];
       /** Format: uuid */
       nextCursor: string | null;
+    };
+    LedgerDto: {
+      balance: string;
+      equity: string;
+      marginUsed: string;
+      marginFree: string;
+      tradingDay: string;
+      /** @description Percent of equity at the start of the day */
+      dailyLossPct: string;
+      /** @description Percent below the highest equity */
+      drawdownPct: string;
+      /** @description Planned loss of open positions and orders */
+      openRisk: string;
+      entriesToday: number;
+      consecutiveLosses: number;
+      /** Format: date-time */
+      markedAt: string;
+    };
+    PolicyDto: {
+      version: number;
+      contentHash: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** @description Reviewed limits for one account. Every limit is required; there are no defaults. */
+      limits: {
+        /** @constant */
+        schemaVersion: '1.0';
+        /** @description Non-negative decimal string */
+        riskPerTradePct: string;
+        /** @description Non-negative decimal string */
+        maxAggregateOpenRiskPct: string;
+        /** @description Non-negative decimal string */
+        maxDailyLossPct: string;
+        /** @description Non-negative decimal string */
+        maxDrawdownPct: string;
+        /** @description More than one is not supported in v1 */
+        maxOpenPositions: number;
+        maxEntriesPerDay: number;
+        maxConsecutiveLosses: number;
+        /** @description After any close */
+        cooldownMinutes: number;
+        /** @description Non-negative decimal string */
+        minNetRewardRisk: string;
+        maxSpreadPoints: number;
+        maxSlippagePoints: number;
+        /** @description Non-negative decimal string */
+        maxQuantity: string;
+        /** @description Non-negative decimal string */
+        maxLeverage: string;
+        /** @description Non-negative decimal string */
+        minFreeMarginPct: string;
+        maxDecisionAgeMs: number;
+        /** @constant */
+        allowStopWidening: false;
+        /** @constant */
+        allowAveragingDown: false;
+        /** @constant */
+        allowPyramiding: false;
+      };
+    };
+    RiskDto: {
+      /** @enum {string} */
+      runState: 'PAUSED' | 'RUNNING' | 'HALTED';
+      reason: string | null;
+      stopEpoch: number;
+      closingAll: boolean;
+      /** @description Whether a worker is acting for this account */
+      workerActive: boolean;
+      /** @description Why entries cannot be started now */
+      blockers: string[];
+      ledger: components['schemas']['LedgerDto'] | null;
+      policy: components['schemas']['PolicyDto'] | null;
+      /** @enum {string} */
+      source: 'SIMULATED';
+    };
+    PositionDto: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      side: 'BUY' | 'SELL';
+      /** @enum {string} */
+      status: 'OPEN_UNPROTECTED' | 'OPEN_PROTECTED' | 'CLOSED';
+      quantity: string;
+      openedQuantity: string;
+      averageEntry: string;
+      stopLoss: string | null;
+      takeProfit: string | null;
+      initialRisk: string;
+      /** @description After commission */
+      realizedPnl: string;
+      exitReason: string | null;
+      /** Format: date-time */
+      openedAt: string;
+      /** Format: date-time */
+      closedAt: string | null;
+    };
+    PositionPageDto: {
+      items: components['schemas']['PositionDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    OrderDto: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      operation: 'OPEN' | 'CLOSE' | 'MODIFY_PROTECTION';
+      state: string;
+      reasons: string[];
+      filledQuantity: string;
+      /** @description Server-authorised, expiring, immutable instruction scoped to one account, mode and instrument. */
+      intent: {
+        /** @constant */
+        schemaVersion: '1.0';
+        intentId: string;
+        idempotencyKey: string;
+        accountId: string;
+        /**
+         * @description Executable modes. LIVE is deliberately not representable.
+         * @enum {string}
+         */
+        mode: 'BACKTEST' | 'PAPER' | 'DEMO';
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /** @enum {string} */
+        operation: 'OPEN' | 'REDUCE' | 'MODIFY_PROTECTION' | 'CLOSE' | 'CANCEL';
+        side: ('BUY' | 'SELL') | null;
+        quantity: string | null;
+        entryMin: string | null;
+        entryMax: string | null;
+        stopLoss: string | null;
+        takeProfit: string | null;
+        snapshotId: string | null;
+        candidateId: string | null;
+        targetPositionId: string | null;
+        targetOrderId: string | null;
+        policyHash: string;
+        stopEpoch: number;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        approvedAt: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        expiresAt: string;
+      };
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    OrderPageDto: {
+      items: components['schemas']['OrderDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    NewPolicyDto: {
+      password: string;
+      /** @description Reviewed limits for one account. Every limit is required; there are no defaults. */
+      limits: {
+        /** @constant */
+        schemaVersion: '1.0';
+        /** @description Non-negative decimal string */
+        riskPerTradePct: string;
+        /** @description Non-negative decimal string */
+        maxAggregateOpenRiskPct: string;
+        /** @description Non-negative decimal string */
+        maxDailyLossPct: string;
+        /** @description Non-negative decimal string */
+        maxDrawdownPct: string;
+        /** @description More than one is not supported in v1 */
+        maxOpenPositions: number;
+        maxEntriesPerDay: number;
+        maxConsecutiveLosses: number;
+        /** @description After any close */
+        cooldownMinutes: number;
+        /** @description Non-negative decimal string */
+        minNetRewardRisk: string;
+        maxSpreadPoints: number;
+        maxSlippagePoints: number;
+        /** @description Non-negative decimal string */
+        maxQuantity: string;
+        /** @description Non-negative decimal string */
+        maxLeverage: string;
+        /** @description Non-negative decimal string */
+        minFreeMarginPct: string;
+        maxDecisionAgeMs: number;
+        /** @constant */
+        allowStopWidening: false;
+        /** @constant */
+        allowAveragingDown: false;
+        /** @constant */
+        allowPyramiding: false;
+      };
+    };
+    StartDto: {
+      password: string;
+      /** @description As last seen; refused if it has moved since */
+      stopEpoch: number;
+    };
+    FlattenDto: {
+      /** @enum {string} */
+      confirm: 'CLOSE ALL';
+    };
+    ReviewDto: {
+      password: string;
+      note: string;
     };
   };
   responses: never;
@@ -1404,6 +1767,526 @@ export interface operations {
         };
       };
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_risk: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_positions: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PositionPageDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_orders: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OrderPageDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_policies: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PolicyDto'][];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_createPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewPolicyDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PolicyDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_start: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_pause: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_halt: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_flatten: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FlattenDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  TradingController_review: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RiskDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
         headers: {
           [name: string]: unknown;
         };

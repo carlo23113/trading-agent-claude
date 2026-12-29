@@ -20,7 +20,7 @@ export class StartupPauseService implements OnApplicationBootstrap {
     await this.prisma.$transaction(async (tx) => {
       const paused = await tx.controlState.updateManyAndReturn({
         where: { status: 'RUNNING' },
-        data: { status: 'PAUSED', stopEpoch: { increment: 1 } },
+        data: { status: 'PAUSED', reason: 'API_RESTARTED', stopEpoch: { increment: 1 } },
       });
       for (const { accountId, stopEpoch } of paused)
         await this.audit.record(

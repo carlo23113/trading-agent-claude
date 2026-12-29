@@ -587,6 +587,60 @@ export interface Quote {
   source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
 }
 /**
+ * Reviewed limits for one account. Every limit is required; there are no defaults.
+ */
+export interface RiskPolicy {
+  schemaVersion: '1.0';
+  /**
+   * Non-negative decimal string
+   */
+  riskPerTradePct: string;
+  /**
+   * Non-negative decimal string
+   */
+  maxAggregateOpenRiskPct: string;
+  /**
+   * Non-negative decimal string
+   */
+  maxDailyLossPct: string;
+  /**
+   * Non-negative decimal string
+   */
+  maxDrawdownPct: string;
+  /**
+   * More than one is not supported in v1
+   */
+  maxOpenPositions: number;
+  maxEntriesPerDay: number;
+  maxConsecutiveLosses: number;
+  /**
+   * After any close
+   */
+  cooldownMinutes: number;
+  /**
+   * Non-negative decimal string
+   */
+  minNetRewardRisk: string;
+  maxSpreadPoints: number;
+  maxSlippagePoints: number;
+  /**
+   * Non-negative decimal string
+   */
+  maxQuantity: string;
+  /**
+   * Non-negative decimal string
+   */
+  maxLeverage: string;
+  /**
+   * Non-negative decimal string
+   */
+  minFreeMarginPct: string;
+  maxDecisionAgeMs: number;
+  allowStopWidening: false;
+  allowAveragingDown: false;
+  allowPyramiding: false;
+}
+/**
  * A strategy as published by the analysis service. New code or parameters need a new version.
  */
 export interface StrategyDefinition {

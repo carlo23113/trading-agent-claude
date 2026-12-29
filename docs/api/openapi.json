@@ -796,6 +796,480 @@
         },
         "tags": ["decisions"]
       }
+    },
+    "/api/v1/accounts/{id}/risk": {
+      "get": {
+        "operationId": "TradingController_risk",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/positions": {
+      "get": {
+        "operationId": "TradingController_positions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          { "name": "limit", "required": false, "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/PositionPageDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/orders": {
+      "get": {
+        "operationId": "TradingController_orders",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          { "name": "limit", "required": false, "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/OrderPageDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/risk-policies": {
+      "get": {
+        "operationId": "TradingController_policies",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PolicyDto" } }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      },
+      "post": {
+        "operationId": "TradingController_createPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/NewPolicyDto" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/PolicyDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/controls/start": {
+      "post": {
+        "operationId": "TradingController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/StartDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/controls/pause": {
+      "post": {
+        "operationId": "TradingController_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/controls/halt": {
+      "post": {
+        "operationId": "TradingController_halt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/controls/flatten": {
+      "post": {
+        "operationId": "TradingController_flatten",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/FlattenDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
+    },
+    "/api/v1/accounts/{id}/controls/review": {
+      "post": {
+        "operationId": "TradingController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ReviewDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RiskDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["trading"]
+      }
     }
   },
   "info": { "title": "XAUUSD control plane", "description": "", "version": "1", "contact": {} },
@@ -1733,6 +2207,14 @@
           "toolCalls"
         ]
       },
+      "RiskVerdictDto": {
+        "type": "object",
+        "properties": {
+          "verdict": { "type": "string", "enum": ["APPROVED", "REJECTED"] },
+          "reasons": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["verdict", "reasons"]
+      },
       "DecisionDto": {
         "type": "object",
         "properties": {
@@ -1856,9 +2338,24 @@
             ],
             "description": "The proposal selected"
           },
-          "run": { "$ref": "#/components/schemas/DecisionRunDto" }
+          "run": { "$ref": "#/components/schemas/DecisionRunDto" },
+          "riskCheck": {
+            "nullable": true,
+            "description": "Null until checked",
+            "type": "object",
+            "allOf": [{ "$ref": "#/components/schemas/RiskVerdictDto" }]
+          }
         },
-        "required": ["id", "asOf", "barCloseAt", "source", "decision", "candidate", "run"]
+        "required": [
+          "id",
+          "asOf",
+          "barCloseAt",
+          "source",
+          "decision",
+          "candidate",
+          "run",
+          "riskCheck"
+        ]
       },
       "DecisionPageDto": {
         "type": "object",
@@ -1867,6 +2364,509 @@
           "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
         },
         "required": ["items", "nextCursor"]
+      },
+      "LedgerDto": {
+        "type": "object",
+        "properties": {
+          "balance": { "type": "string" },
+          "equity": { "type": "string" },
+          "marginUsed": { "type": "string" },
+          "marginFree": { "type": "string" },
+          "tradingDay": { "type": "string" },
+          "dailyLossPct": {
+            "type": "string",
+            "description": "Percent of equity at the start of the day"
+          },
+          "drawdownPct": { "type": "string", "description": "Percent below the highest equity" },
+          "openRisk": {
+            "type": "string",
+            "description": "Planned loss of open positions and orders"
+          },
+          "entriesToday": { "type": "integer" },
+          "consecutiveLosses": { "type": "integer" },
+          "markedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "balance",
+          "equity",
+          "marginUsed",
+          "marginFree",
+          "tradingDay",
+          "dailyLossPct",
+          "drawdownPct",
+          "openRisk",
+          "entriesToday",
+          "consecutiveLosses",
+          "markedAt"
+        ]
+      },
+      "PolicyDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "integer" },
+          "contentHash": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "limits": {
+            "type": "object",
+            "description": "Reviewed limits for one account. Every limit is required; there are no defaults.",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "riskPerTradePct",
+              "maxAggregateOpenRiskPct",
+              "maxDailyLossPct",
+              "maxDrawdownPct",
+              "maxOpenPositions",
+              "maxEntriesPerDay",
+              "maxConsecutiveLosses",
+              "cooldownMinutes",
+              "minNetRewardRisk",
+              "maxSpreadPoints",
+              "maxSlippagePoints",
+              "maxQuantity",
+              "maxLeverage",
+              "minFreeMarginPct",
+              "maxDecisionAgeMs",
+              "allowStopWidening",
+              "allowAveragingDown",
+              "allowPyramiding"
+            ],
+            "properties": {
+              "schemaVersion": { "type": "string", "const": "1.0" },
+              "riskPerTradePct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxAggregateOpenRiskPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDailyLossPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDrawdownPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxOpenPositions": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1,
+                "description": "More than one is not supported in v1"
+              },
+              "maxEntriesPerDay": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "maxConsecutiveLosses": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "cooldownMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1440,
+                "description": "After any close"
+              },
+              "minNetRewardRisk": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxSpreadPoints": { "type": "integer", "minimum": 1, "maximum": 1000 },
+              "maxSlippagePoints": { "type": "integer", "minimum": 0, "maximum": 1000 },
+              "maxQuantity": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxLeverage": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "minFreeMarginPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDecisionAgeMs": { "type": "integer", "minimum": 1000, "maximum": 60000 },
+              "allowStopWidening": { "type": "boolean", "const": false },
+              "allowAveragingDown": { "type": "boolean", "const": false },
+              "allowPyramiding": { "type": "boolean", "const": false }
+            }
+          }
+        },
+        "required": ["version", "contentHash", "createdAt", "limits"]
+      },
+      "RiskDto": {
+        "type": "object",
+        "properties": {
+          "runState": { "type": "string", "enum": ["PAUSED", "RUNNING", "HALTED"] },
+          "reason": { "type": "string", "nullable": true },
+          "stopEpoch": { "type": "integer" },
+          "closingAll": { "type": "boolean" },
+          "workerActive": {
+            "type": "boolean",
+            "description": "Whether a worker is acting for this account"
+          },
+          "blockers": {
+            "description": "Why entries cannot be started now",
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "ledger": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [{ "$ref": "#/components/schemas/LedgerDto" }]
+          },
+          "policy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [{ "$ref": "#/components/schemas/PolicyDto" }]
+          },
+          "source": { "type": "string", "enum": ["SIMULATED"] }
+        },
+        "required": [
+          "runState",
+          "reason",
+          "stopEpoch",
+          "closingAll",
+          "workerActive",
+          "blockers",
+          "ledger",
+          "policy",
+          "source"
+        ]
+      },
+      "PositionDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "side": { "type": "string", "enum": ["BUY", "SELL"] },
+          "status": { "type": "string", "enum": ["OPEN_UNPROTECTED", "OPEN_PROTECTED", "CLOSED"] },
+          "quantity": { "type": "string" },
+          "openedQuantity": { "type": "string" },
+          "averageEntry": { "type": "string" },
+          "stopLoss": { "type": "string", "nullable": true },
+          "takeProfit": { "type": "string", "nullable": true },
+          "initialRisk": { "type": "string" },
+          "realizedPnl": { "type": "string", "description": "After commission" },
+          "exitReason": { "type": "string", "nullable": true },
+          "openedAt": { "type": "string", "format": "date-time" },
+          "closedAt": { "type": "string", "format": "date-time", "nullable": true }
+        },
+        "required": [
+          "id",
+          "side",
+          "status",
+          "quantity",
+          "openedQuantity",
+          "averageEntry",
+          "stopLoss",
+          "takeProfit",
+          "initialRisk",
+          "realizedPnl",
+          "exitReason",
+          "openedAt",
+          "closedAt"
+        ]
+      },
+      "PositionPageDto": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/PositionDto" } },
+          "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "OrderDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "operation": { "type": "string", "enum": ["OPEN", "CLOSE", "MODIFY_PROTECTION"] },
+          "state": { "type": "string" },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "filledQuantity": { "type": "string" },
+          "intent": {
+            "type": "object",
+            "description": "Server-authorised, expiring, immutable instruction scoped to one account, mode and instrument.",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "intentId",
+              "idempotencyKey",
+              "accountId",
+              "mode",
+              "symbol",
+              "operation",
+              "side",
+              "quantity",
+              "entryMin",
+              "entryMax",
+              "stopLoss",
+              "takeProfit",
+              "snapshotId",
+              "candidateId",
+              "targetPositionId",
+              "targetOrderId",
+              "policyHash",
+              "stopEpoch",
+              "approvedAt",
+              "expiresAt"
+            ],
+            "properties": {
+              "schemaVersion": { "type": "string", "const": "1.0" },
+              "intentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "accountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "mode": {
+                "type": "string",
+                "enum": ["BACKTEST", "PAPER", "DEMO"],
+                "description": "Executable modes. LIVE is deliberately not representable."
+              },
+              "symbol": {
+                "type": "string",
+                "enum": ["XAUUSD"],
+                "description": "Canonical instrument allowlist"
+              },
+              "operation": {
+                "type": "string",
+                "enum": ["OPEN", "REDUCE", "MODIFY_PROTECTION", "CLOSE", "CANCEL"]
+              },
+              "side": {
+                "anyOf": [{ "type": "string", "enum": ["BUY", "SELL"] }, { "type": "null" }]
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "entryMin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "entryMax": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "stopLoss": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "takeProfit": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "snapshotId": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 128 },
+                  { "type": "null" }
+                ]
+              },
+              "candidateId": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 128 },
+                  { "type": "null" }
+                ]
+              },
+              "targetPositionId": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 128 },
+                  { "type": "null" }
+                ]
+              },
+              "targetOrderId": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 128 },
+                  { "type": "null" }
+                ]
+              },
+              "policyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "stopEpoch": { "type": "integer", "minimum": 0 },
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              }
+            }
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "id",
+          "operation",
+          "state",
+          "reasons",
+          "filledQuantity",
+          "intent",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "OrderPageDto": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/OrderDto" } },
+          "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "NewPolicyDto": {
+        "type": "object",
+        "properties": {
+          "password": { "type": "string" },
+          "limits": {
+            "type": "object",
+            "description": "Reviewed limits for one account. Every limit is required; there are no defaults.",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "riskPerTradePct",
+              "maxAggregateOpenRiskPct",
+              "maxDailyLossPct",
+              "maxDrawdownPct",
+              "maxOpenPositions",
+              "maxEntriesPerDay",
+              "maxConsecutiveLosses",
+              "cooldownMinutes",
+              "minNetRewardRisk",
+              "maxSpreadPoints",
+              "maxSlippagePoints",
+              "maxQuantity",
+              "maxLeverage",
+              "minFreeMarginPct",
+              "maxDecisionAgeMs",
+              "allowStopWidening",
+              "allowAveragingDown",
+              "allowPyramiding"
+            ],
+            "properties": {
+              "schemaVersion": { "type": "string", "const": "1.0" },
+              "riskPerTradePct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxAggregateOpenRiskPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDailyLossPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDrawdownPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxOpenPositions": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1,
+                "description": "More than one is not supported in v1"
+              },
+              "maxEntriesPerDay": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "maxConsecutiveLosses": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "cooldownMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1440,
+                "description": "After any close"
+              },
+              "minNetRewardRisk": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxSpreadPoints": { "type": "integer", "minimum": 1, "maximum": 1000 },
+              "maxSlippagePoints": { "type": "integer", "minimum": 0, "maximum": 1000 },
+              "maxQuantity": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxLeverage": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "minFreeMarginPct": {
+                "type": "string",
+                "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+                "description": "Non-negative decimal string"
+              },
+              "maxDecisionAgeMs": { "type": "integer", "minimum": 1000, "maximum": 60000 },
+              "allowStopWidening": { "type": "boolean", "const": false },
+              "allowAveragingDown": { "type": "boolean", "const": false },
+              "allowPyramiding": { "type": "boolean", "const": false }
+            }
+          }
+        },
+        "required": ["password", "limits"]
+      },
+      "StartDto": {
+        "type": "object",
+        "properties": {
+          "password": { "type": "string" },
+          "stopEpoch": {
+            "type": "integer",
+            "description": "As last seen; refused if it has moved since"
+          }
+        },
+        "required": ["password", "stopEpoch"]
+      },
+      "FlattenDto": {
+        "type": "object",
+        "properties": { "confirm": { "type": "string", "enum": ["CLOSE ALL"] } },
+        "required": ["confirm"]
+      },
+      "ReviewDto": {
+        "type": "object",
+        "properties": {
+          "password": { "type": "string" },
+          "note": { "type": "string", "minLength": 10, "maxLength": 500 }
+        },
+        "required": ["password", "note"]
       }
     }
   }

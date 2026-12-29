@@ -53,4 +53,4 @@ TypeScript 7 and `@prisma/client` has no 8.x release.
 
 - Docker images for the applications are not built yet. Compose runs PostgreSQL and Redis only.
 - The API pauses accounts on every start, so running two API replicas would pause each other's
-  accounts. Phase 5 must move this to the runner lease.
+  accounts. Run one. Phase 5 added a lease for the worker and kept this pause as a second safeguard.

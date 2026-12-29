@@ -60,19 +60,26 @@ model Session {
 }
 
 model BrokerAccount {
-  id                String          @id @default(uuid(7)) @db.Uuid
-  ownerId           String          @map("owner_id") @db.Uuid
+  id                String            @id @default(uuid(7)) @db.Uuid
+  ownerId           String            @map("owner_id") @db.Uuid
   mode              TradingMode
-  brokerServer      String          @map("broker_server")
-  accountIdentifier String          @map("account_identifier")
-  currency          String          @db.Char(3)
-  expectedTradeMode BrokerTradeMode @map("expected_trade_mode")
-  enabled           Boolean         @default(false)
+  brokerServer      String            @map("broker_server")
+  accountIdentifier String            @map("account_identifier")
+  currency          String            @db.Char(3)
+  expectedTradeMode BrokerTradeMode   @map("expected_trade_mode")
+  enabled           Boolean           @default(false)
   /// Opaque reference only. Credentials are never stored here.
-  credentialRef     String?         @map("credential_ref")
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  owner             User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  credentialRef     String?           @map("credential_ref")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  owner             User              @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   control           ControlState?
+  policies          RiskPolicy[]
+  ledger            RiskLedger?
+  checks            RiskCheck[]
+  intents           OrderIntent[]
+  positions         Position[]
+  deals             Deal[]
+  simulator         SimulatorAccount?
 
   @@unique([brokerServer, accountIdentifier])
   @@unique([id, mode])
@@ -80,13 +87,20 @@ model BrokerAccount {
 }
 
 model ControlState {
-  accountId String        @id @map("account_id") @db.Uuid
-  mode      TradingMode
-  status    RunState      @default(PAUSED)
-  stopEpoch Int           @default(0) @map("stop_epoch")
-  updatedAt DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  accountId          String        @id @map("account_id") @db.Uuid
+  mode               TradingMode
+  status             RunState      @default(PAUSED)
+  stopEpoch          Int           @default(0) @map("stop_epoch")
+  /// Why entries are stopped. Null while running.
+  reason             String?
+  /// Set until every position is closed.
+  flattenRequestedAt DateTime?     @map("flatten_requested_at") @db.Timestamptz(6)
+  /// The one worker process allowed to act for this account, until the lease ends.
+  runnerId           String?       @map("runner_id")
+  runnerLeaseUntil   DateTime?     @map("runner_lease_until") @db.Timestamptz(6)
+  updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   /// Composite key: the control row cannot claim a different mode from its account.
-  account   BrokerAccount @relation(fields: [accountId, mode], references: [id, mode], onDelete: Restrict, onUpdate: Restrict)
+  account            BrokerAccount @relation(fields: [accountId, mode], references: [id, mode], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([accountId, mode])
   @@map("control_state")
@@ -295,7 +309,7 @@ model StrategyCandidate {
   document     Json
   evaluation   StrategyEvaluation @relation(fields: [evaluationId, snapshotId, strategyId], references: [id, snapshotId, strategyId], onDelete: Restrict)
 
-  decisions    TradeDecision[]
+  decisions TradeDecision[]
 
   @@unique([snapshotId, strategyId, fingerprint])
   @@unique([id, snapshotId])
@@ -452,7 +466,222 @@ model TradeDecision {
   decidedAt   DateTime           @map("decided_at") @db.Timestamptz(6)
   run         AnalysisRun        @relation(fields: [runId, snapshotId], references: [id, snapshotId], onDelete: Restrict)
   candidate   StrategyCandidate? @relation(fields: [candidateId, snapshotId], references: [id, snapshotId], onDelete: Restrict)
+  checks      RiskCheck[]
 
   @@unique([runId, snapshotId])
   @@map("trade_decisions")
+}
+
+/// Reviewed limits. A change is a new version; the highest version applies.
+model RiskPolicy {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  accountId   String        @map("account_id") @db.Uuid
+  version     Int
+  /// The full RiskPolicy contract.
+  limits      Json          @map("limits_json")
+  contentHash String        @map("content_hash")
+  approvedBy  String?       @map("approved_by") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  account     BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  checks      RiskCheck[]
+
+  @@unique([accountId, version])
+  @@map("risk_policies")
+}
+
+/// Marked equity and the counters the loss limits are judged on.
+model RiskLedger {
+  accountId         String        @id @map("account_id") @db.Uuid
+  /// Local date in the risk time zone.
+  tradingDay        String        @map("trading_day") @db.Char(10)
+  baselineEquity    Decimal       @map("baseline_equity") @db.Decimal(24, 10)
+  peakEquity        Decimal       @map("peak_equity") @db.Decimal(24, 10)
+  equity            Decimal       @db.Decimal(24, 10)
+  balance           Decimal       @db.Decimal(24, 10)
+  marginUsed        Decimal       @map("margin_used") @db.Decimal(24, 10)
+  marginFree        Decimal       @map("margin_free") @db.Decimal(24, 10)
+  entriesToday      Int           @default(0) @map("entries_today")
+  consecutiveLosses Int           @default(0) @map("consecutive_losses")
+  lastCloseAt       DateTime?     @map("last_close_at") @db.Timestamptz(6)
+  /// Broker time of the quote the equity was marked at.
+  markedAt          DateTime      @map("marked_at") @db.Timestamptz(6)
+  account           BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@map("risk_ledgers")
+}
+
+enum RiskVerdict {
+  APPROVED
+  REJECTED
+}
+
+/// The deterministic check of one selected proposal, with everything it was based on.
+model RiskCheck {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  accountId       String        @map("account_id") @db.Uuid
+  decisionId      String        @map("decision_id") @db.Uuid
+  policyId        String        @map("policy_id") @db.Uuid
+  verdict         RiskVerdict
+  reasons         String[]
+  budget          Decimal       @db.Decimal(24, 10)
+  quantity        Decimal?      @db.Decimal(24, 10)
+  estimatedLoss   Decimal?      @map("estimated_loss") @db.Decimal(24, 10)
+  estimatedReward Decimal?      @map("estimated_reward") @db.Decimal(24, 10)
+  margin          Decimal?      @db.Decimal(24, 10)
+  /// Quote, ledger, exposure and terms used, so the check can be repeated.
+  inputs          Json          @map("inputs_json")
+  createdAt       DateTime      @map("created_at") @db.Timestamptz(6)
+  account         BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  decision        TradeDecision @relation(fields: [decisionId], references: [id], onDelete: Restrict)
+  policy          RiskPolicy    @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  intent          OrderIntent?
+
+  @@unique([accountId, decisionId])
+  @@map("risk_checks")
+}
+
+enum IntentOperation {
+  OPEN
+  CLOSE
+  MODIFY_PROTECTION
+}
+
+enum IntentState {
+  APPROVED
+  DISPATCHING
+  ACKNOWLEDGED
+  PARTIAL
+  FILLED
+  REJECTED
+  CANCELLED
+  EXPIRED
+  UNKNOWN
+}
+
+/// An approved instruction. The row is also the outbox: a worker claims it by moving its state.
+model OrderIntent {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  accountId       String           @map("account_id") @db.Uuid
+  riskCheckId     String?          @unique @map("risk_check_id") @db.Uuid
+  /// For operations on an existing position.
+  positionId      String?          @map("position_id") @db.Uuid
+  operation       IntentOperation
+  state           IntentState      @default(APPROVED)
+  idempotencyKey  String           @unique @map("idempotency_key")
+  /// The full ApprovedIntent contract.
+  document        Json
+  externalOrderId String?          @map("external_order_id")
+  filledQuantity  Decimal          @default(0) @map("filled_quantity") @db.Decimal(24, 10)
+  reasons         String[]
+  expiresAt       DateTime         @map("expires_at") @db.Timestamptz(6)
+  createdAt       DateTime         @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @map("updated_at") @db.Timestamptz(6)
+  account         BrokerAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  riskCheck       RiskCheck?       @relation(fields: [riskCheckId], references: [id], onDelete: Restrict)
+  target          Position?        @relation("target", fields: [positionId], references: [id], onDelete: Restrict)
+  opened          Position?        @relation("opened")
+  events          IntentEvent[]
+  reservation     RiskReservation?
+
+  @@index([accountId, state])
+  @@map("order_intents")
+}
+
+model IntentEvent {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  intentId  String       @map("intent_id") @db.Uuid
+  from      IntentState? @map("from_state")
+  to        IntentState  @map("to_state")
+  reasons   String[]
+  createdAt DateTime     @map("created_at") @db.Timestamptz(6)
+  intent    OrderIntent  @relation(fields: [intentId], references: [id], onDelete: Restrict)
+
+  @@index([intentId])
+  @@map("intent_events")
+}
+
+enum ReservationState {
+  ACTIVE
+  /// Became a position, whose own risk now counts.
+  CONSUMED
+  RELEASED
+}
+
+model RiskReservation {
+  intentId  String           @id @map("intent_id") @db.Uuid
+  accountId String           @map("account_id") @db.Uuid
+  amount    Decimal          @db.Decimal(24, 10)
+  state     ReservationState @default(ACTIVE)
+  intent    OrderIntent      @relation(fields: [intentId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, state])
+  @@map("risk_reservations")
+}
+
+enum PositionStatus {
+  OPEN_UNPROTECTED
+  OPEN_PROTECTED
+  CLOSED
+}
+
+/// Also the journal: a closed position keeps its planned risk and its result.
+model Position {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  accountId      String         @map("account_id") @db.Uuid
+  externalId     String         @map("external_position_identifier")
+  openIntentId   String         @unique @map("open_intent_id") @db.Uuid
+  side           TradeSide
+  quantity       Decimal        @db.Decimal(24, 10)
+  openedQuantity Decimal        @map("opened_quantity") @db.Decimal(24, 10)
+  averageEntry   Decimal        @map("avg_entry") @db.Decimal(24, 10)
+  stopLoss       Decimal?       @map("sl") @db.Decimal(24, 10)
+  takeProfit     Decimal?       @map("tp") @db.Decimal(24, 10)
+  status         PositionStatus
+  initialRisk    Decimal        @map("initial_risk") @db.Decimal(24, 10)
+  /// After commission.
+  realizedPnl    Decimal        @map("realized_pnl") @db.Decimal(24, 10)
+  exitReason     String?        @map("exit_reason")
+  openedAt       DateTime       @map("opened_at") @db.Timestamptz(6)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(6)
+  account        BrokerAccount  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  openIntent     OrderIntent    @relation("opened", fields: [openIntentId], references: [id], onDelete: Restrict)
+  targetedBy     OrderIntent[]  @relation("target")
+  deals          Deal[]
+
+  @@unique([accountId, externalId])
+  @@map("positions")
+}
+
+enum DealDirection {
+  IN
+  OUT
+}
+
+model Deal {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  accountId  String        @map("account_id") @db.Uuid
+  externalId String        @map("external_deal_ticket")
+  positionId String        @map("position_id") @db.Uuid
+  direction  DealDirection
+  quantity   Decimal       @db.Decimal(24, 10)
+  price      Decimal       @db.Decimal(24, 10)
+  profit     Decimal       @db.Decimal(24, 10)
+  commission Decimal       @db.Decimal(24, 10)
+  reason     String
+  filledAt   DateTime      @map("filled_at") @db.Timestamptz(6)
+  account    BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  position   Position      @relation(fields: [positionId], references: [id], onDelete: Restrict)
+
+  @@unique([accountId, externalId])
+  @@map("deals")
+}
+
+/// The simulated broker's own memory, kept apart from ours so that the two can be compared.
+model SimulatorAccount {
+  accountId       String        @id @map("account_id") @db.Uuid
+  startingBalance Decimal       @map("starting_balance") @db.Decimal(24, 10)
+  state           Json
+  account         BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@map("simulator_accounts")
 }

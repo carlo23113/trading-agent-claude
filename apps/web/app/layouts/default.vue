@@ -1,11 +1,14 @@
 <script setup lang="ts">
 const { data: status } = await useSystemStatus();
 const route = useRoute();
+const risk = useRisk();
+useRiskPolling(() => route.path !== '/login');
 const links = [
   { to: '/', label: 'Overview' },
   { to: '/chart', label: 'Chart' },
   { to: '/proposals', label: 'Proposals' },
   { to: '/decisions', label: 'Decisions' },
+  { to: '/trading', label: 'Trading' },
   { to: '/calendar', label: 'Calendar' },
 ];
 
@@ -17,7 +20,7 @@ async function signOut(): Promise<void> {
 
 <template>
   <div class="min-h-screen">
-    <ModeBanner :status="status ?? null" />
+    <ModeBanner :status="status ?? null" :risk="route.path === '/login' ? undefined : risk" />
     <nav
       v-if="route.path !== '/login'"
       aria-label="Main"

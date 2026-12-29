@@ -28,6 +28,10 @@ export class DecisionRunDto {
   @ApiProperty({ type: 'integer', nullable: true }) latencyMs!: number | null;
   @ApiProperty({ type: [ToolCallDto] }) toolCalls!: ToolCallDto[];
 }
+export class RiskVerdictDto {
+  @ApiProperty({ enum: ['APPROVED', 'REJECTED'] }) verdict!: string;
+  @ApiProperty({ type: [String] }) reasons!: string[];
+}
 export class DecisionDto {
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
   @ApiProperty({ type: String, format: 'date-time' }) asOf!: string;
@@ -38,6 +42,8 @@ export class DecisionDto {
   @ApiProperty({ ...nullable('Candidate'), description: 'The proposal selected' } as never)
   candidate!: object | null;
   @ApiProperty({ type: DecisionRunDto }) run!: DecisionRunDto;
+  @ApiProperty({ type: RiskVerdictDto, nullable: true, description: 'Null until checked' })
+  riskCheck!: RiskVerdictDto | null;
 }
 export class DecisionPageDto {
   @ApiProperty({ type: [DecisionDto] }) items!: DecisionDto[];
@@ -85,19 +91,25 @@ export class DecisionsController {
     // A DEMO account has no feed of its own yet, and must not be shown simulated decisions.
     if (account.mode === 'DEMO') return { items: [], nextCursor: null };
     // One extra row tells whether another page exists.
-    const rows = await this.store.list({ limit: limit + 1, before: cursor, action });
+    const rows = await this.store.list({
+      accountId: account.id,
+      limit: limit + 1,
+      before: cursor,
+      action,
+    });
     const items = rows.slice(0, limit).map(toDto);
     return { items, nextCursor: rows.length > limit ? items.at(-1)!.id : null };
   }
 }
 
-const toDto = ({ run, ...row }: StoredDecision): DecisionDto => ({
+const toDto = ({ run, check, ...row }: StoredDecision): DecisionDto => ({
   id: row.id,
   asOf: row.asOf.toISOString(),
   barCloseAt: row.triggerCloseAt.toISOString(),
   source: 'SIMULATED',
   decision: row.decision,
   candidate: row.candidate,
+  riskCheck: check,
   run: {
     status: run.status,
     errorCode: run.errorCode,

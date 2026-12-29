@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { fetchAccountId } from '~/composables/useAccountId';
 import { formatInstant } from '~/utils/market';
+import { codesText } from '~/utils/trading';
 import {
   decidedBy,
   decisionLabel,
@@ -61,7 +62,7 @@ watch(view, () => {
     <p class="text-muted" data-testid="decision-origin">
       After each M5 bar, a model may pick one proposal or wait. This model is a fixed rule standing
       in for a real one, so it shows that the process works, not that the choices are good. Prices
-      are simulated. A decision places no order.
+      are simulated. The risk check has the last word on every selection.
     </p>
     <fieldset class="flex gap-1">
       <legend class="sr-only">Show</legend>
@@ -103,6 +104,13 @@ watch(view, () => {
               <span v-if="item.candidate" class="block text-sm text-muted">
                 Entry {{ item.candidate.entryMin }} to {{ item.candidate.entryMax }}, stop
                 {{ item.candidate.stopLoss }}, target {{ item.candidate.takeProfit }}
+              </span>
+              <span v-if="item.riskCheck" class="block text-sm" data-testid="risk-check">
+                {{
+                  item.riskCheck.verdict === 'APPROVED'
+                    ? 'Passed the risk check'
+                    : `Refused by the risk check: ${codesText(item.riskCheck.reasons)}`
+                }}
               </span>
             </td>
             <td class="max-w-md py-2 pr-4 break-words" :class="{ 'text-bad': item.run.errorCode }">

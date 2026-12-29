@@ -47,7 +47,7 @@ seed is stored as a separate feed.
 ## Strategies
 
 After every M5 close the worker asks the analysis service for features and proposals, and stores the
-answer with the snapshot. **Proposals** in the dashboard lists them. Nothing places an order.
+answer with the snapshot. **Proposals** in the dashboard lists them.
 
 - **Turn a strategy on or off:** edit `ENABLED_STRATEGIES` in `.env` and restart. Entries are
   `id@version`; blank turns everything off. Each change is written to the audit log.
@@ -61,12 +61,33 @@ answer with the snapshot. **Proposals** in the dashboard lists them. Nothing pla
 
 Every snapshot gets one decision: pick one proposal, or wait. **Decisions** in the dashboard lists them
 with the reason. The model is a fixed rule standing in for a real one. It is free, works offline and has
-no judgement. A decision places no order.
+no judgement. A selection becomes a simulated order only if entries are running and the risk check
+passes.
 
 - **No model is asked** when there is no valid proposal, data is incomplete or news blocks entries.
 - **Any failure becomes a wait.** The reason is shown in red. A failed run is never repeated.
 - **Limits** are `LLM_TIMEOUT_MS`, `LLM_MAX_TOOL_CALLS` and `LLM_MAX_TOKENS` in `.env`.
 - `LLM_PROVIDER` accepts only `MOCK`. `LLM_MODEL` and `OPENAI_API_KEY` are placeholders and unused.
+
+## Paper trading
+
+The worker trades pretend money against simulated prices. Entries are paused after every start, and
+nothing resumes by itself. Use **Trading** in the dashboard.
+
+| Control             | Effect                                                                    |
+| ------------------- | ------------------------------------------------------------------------- |
+| Start entries       | Needs your password and no blockers                                       |
+| Pause entries       | No new entries. Open positions keep their stop and target                 |
+| Halt                | As pause, but needs a review with a password and a note before restarting |
+| Close all positions | Pauses, then closes at the market price once a fresh price exists         |
+
+- **Entries stop by themselves** when a loss limit is reached, an order's result is unclear, a position
+  lacks its stop or target, the broker's records differ from ours, or the worker or API restarts.
+- **Limits** are stored as versions. A new version is added through `POST /accounts/:id/risk-policies`
+  while entries are stopped. There is no form for it yet.
+- **Costs** are the `SIMULATOR_*` settings in `.env`. They are assumptions, not a broker's terms. The
+  starting balance is used only when the account is first created.
+- **Order "Unclear, being checked":** leave it. The worker looks the order up and never sends it twice.
 
 ## Economic calendar
 

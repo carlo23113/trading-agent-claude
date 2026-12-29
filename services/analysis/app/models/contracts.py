@@ -799,6 +799,82 @@ class Quote(BaseModel):
     ]
 
 
+class RiskPolicy(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    riskPerTradePct: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxAggregateOpenRiskPct: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxDailyLossPct: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxDrawdownPct: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxOpenPositions: Annotated[
+        int, Field(description="More than one is not supported in v1", ge=1, le=1)
+    ]
+    maxEntriesPerDay: Annotated[int, Field(ge=1, le=20)]
+    maxConsecutiveLosses: Annotated[int, Field(ge=1, le=10)]
+    cooldownMinutes: Annotated[int, Field(description="After any close", ge=0, le=1440)]
+    minNetRewardRisk: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxSpreadPoints: Annotated[int, Field(ge=1, le=1000)]
+    maxSlippagePoints: Annotated[int, Field(ge=0, le=1000)]
+    maxQuantity: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxLeverage: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    minFreeMarginPct: Annotated[
+        str,
+        Field(
+            description="Non-negative decimal string",
+            pattern="^\\d{1,8}(\\.\\d{1,8})?$",
+        ),
+    ]
+    maxDecisionAgeMs: Annotated[int, Field(ge=1000, le=60000)]
+    allowStopWidening: Literal[False]
+    allowAveragingDown: Literal[False]
+    allowPyramiding: Literal[False]
+
+
 class StrategyDefinition(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -914,6 +990,7 @@ class ContractBundle(BaseModel):
     MacroSnapshot_1: Annotated[MacroSnapshot | None, Field(alias="MacroSnapshot")] = None
     MarketSnapshot_1: Annotated[MarketSnapshot | None, Field(alias="MarketSnapshot")] = None
     Quote_1: Annotated[Quote | None, Field(alias="Quote")] = None
+    RiskPolicy_1: Annotated[RiskPolicy | None, Field(alias="RiskPolicy")] = None
     StrategyDefinition_1: Annotated[
         StrategyDefinition | None, Field(alias="StrategyDefinition")
     ] = None

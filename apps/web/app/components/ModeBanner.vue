@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { SystemStatus } from '~/composables/useSystem';
+import { runText, type Risk } from '~/utils/trading';
 
-const props = defineProps<{ status: SystemStatus | null }>();
+const props = defineProps<{
+  status: SystemStatus | null;
+  /** Left out where nobody is signed in. Null means unknown. */
+  risk?: Risk | null;
+}>();
 </script>
 
 <template>
@@ -13,7 +18,12 @@ const props = defineProps<{ status: SystemStatus | null }>();
     <template v-if="props.status">
       <strong class="text-gold">{{ props.status.effectiveMode }}</strong>
       <span>Simulated execution. No broker is connected.</span>
-      <span v-if="props.status.startsPaused" class="text-muted">New entries are paused.</span>
+      <span
+        v-if="props.risk !== undefined"
+        data-testid="run-banner"
+        :class="props.risk?.runState === 'PAUSED' ? 'text-muted' : 'font-semibold'"
+        >{{ runText(props.risk) }}</span
+      >
     </template>
     <strong v-else class="text-bad">Mode unknown. The control plane is not responding.</strong>
   </div>

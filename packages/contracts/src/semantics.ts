@@ -1,5 +1,6 @@
 import type { ContractMap, ContractName } from './generated/schemas.js';
 import type {
+  RiskPolicy,
   DecisionRun,
   EconomicEvent,
   MacroSnapshot,
@@ -170,6 +171,35 @@ const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] 
       issues.push({ path: '/decision/action', message: 'must be WAIT after an error' });
     if (r.decision.snapshotId !== r.snapshotId)
       issues.push({ path: '/decision/snapshotId', message: 'must be the snapshot of the run' });
+    return issues;
+  },
+
+  RiskPolicy: (p: RiskPolicy) => {
+    const issues: ContractIssue[] = [];
+    // Ceilings no reviewed policy may exceed, so a typing mistake cannot remove the protection.
+    const within = (field: keyof RiskPolicy, min: string, max: string): void => {
+      const value = String(p[field]);
+      if (compareDecimal(value, min) <= 0 || lt(max, value))
+        issues.push({ path: `/${field}`, message: `must be above ${min} and at most ${max}` });
+    };
+    within('riskPerTradePct', '0', '1');
+    within('maxAggregateOpenRiskPct', '0', '2');
+    within('maxDailyLossPct', '0', '5');
+    within('maxDrawdownPct', '0', '20');
+    within('minNetRewardRisk', '0', '20');
+    within('maxQuantity', '0', '50');
+    within('maxLeverage', '0', '30');
+    within('minFreeMarginPct', '0', '99');
+    const order = [
+      'riskPerTradePct',
+      'maxAggregateOpenRiskPct',
+      'maxDailyLossPct',
+      'maxDrawdownPct',
+    ] as const;
+    order.slice(1).forEach((field, n) => {
+      if (lt(p[field], p[order[n]!]))
+        issues.push({ path: `/${field}`, message: `must be at least ${order[n]}` });
+    });
     return issues;
   },
 

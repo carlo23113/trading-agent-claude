@@ -5,12 +5,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '@xau/config';
 import { parseContract, type Decision, type StrategyEvaluation } from '@xau/contracts';
-import { CalendarStore, createPrisma, DecisionStore, MarketStore, StrategyStore } from '@xau/db';
+import {
+  CalendarStore,
+  createPrisma,
+  DecisionStore,
+  initPaperAccount,
+  MarketStore,
+  StrategyStore,
+} from '@xau/db';
 import { loadFixture } from '@xau/test-fixtures';
 import { randomUUID } from 'node:crypto';
 import { testEnv } from '@xau/db/testing';
 import {
   barOpen,
+  EXAMPLE_RISK_POLICY,
   DAY,
   DURATION,
   HOUR,
@@ -566,6 +574,177 @@ describe('calendar', () => {
     await request(app.getHttpServer()).get('/api/v1/calendar/status').expect(401);
     await get('').expect(422);
     await get(range(60)).expect(422);
+  });
+});
+
+describe('controls', () => {
+  let cookie: string;
+  const post = (path: string, body: object = {}, id = accountId) =>
+    request(app.getHttpServer())
+      .post(`/api/v1/accounts/${id}/${path}`)
+      .set('Cookie', cookie)
+      .set('Origin', config.webOrigin)
+      .send(body);
+  const risk = async () =>
+    (
+      await request(app.getHttpServer())
+        .get(`/api/v1/accounts/${accountId}/risk`)
+        .set('Cookie', cookie)
+        .expect(200)
+    ).body;
+  const state = () => prisma.controlState.findUniqueOrThrow({ where: { accountId } });
+  const events = async () =>
+    (await prisma.auditEvent.findMany({ where: { accountId }, orderBy: { id: 'asc' } })).map(
+      (e) => e.eventType,
+    );
+
+  /** Everything a start needs, except an open market, which depends on the day of the test. */
+  const ready = async (ledger: object = {}) => {
+    await prisma.controlState.update({
+      where: { accountId },
+      data: { runnerId: 'r', runnerLeaseUntil: new Date(Date.now() + HOUR) },
+    });
+    const money = { balance: 10000, equity: 10000, marginUsed: 0, marginFree: 10000 };
+    await prisma.riskLedger.create({
+      data: {
+        accountId,
+        tradingDay: '2026-12-01',
+        baselineEquity: 10000,
+        peakEquity: 10000,
+        markedAt: new Date(),
+        ...money,
+        ...ledger,
+      },
+    });
+  };
+  const setRunning = () =>
+    prisma.controlState.update({ where: { accountId }, data: { status: 'RUNNING' } });
+
+  beforeEach(async () => {
+    await prisma.$transaction((tx) => initPaperAccount(tx, accountId, '10000.00'));
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+  });
+
+  it('refuses to start, and says why, when anything is missing', async () => {
+    const { body } = await post('controls/start', { password: PASSWORD, stopEpoch: 0 }).expect(409);
+    expect(body.code).toBe('NOT_READY');
+    expect(body.details).toEqual([
+      { reason: 'WORKER_NOT_RUNNING' },
+      { reason: 'ACCOUNT_NOT_READ' },
+      { reason: 'MARKET_NOT_FRESH' },
+    ]);
+    expect((await state()).status).toBe('PAUSED');
+  });
+  it('needs the password again, and records a wrong one', async () => {
+    const body = { password: 'wrong', stopEpoch: 0 };
+    expect((await post('controls/start', body).expect(403)).body.code).toBe('WRONG_PASSWORD');
+    const failed = { eventType: 'auth.confirmation_failed', actorId: ownerId };
+    expect(await prisma.auditEvent.count({ where: failed })).toBe(1);
+  });
+  it('refuses a start based on an outdated view', async () => {
+    await post('controls/halt').expect(200);
+    const { body } = await post('controls/start', { password: PASSWORD, stopEpoch: 0 }).expect(409);
+    expect(body.code).toBe('STALE_STATE');
+  });
+  it('lists reached loss limits as blockers', async () => {
+    await ready({ equity: 9650, consecutiveLosses: 2 });
+    const body = await risk();
+    expect(body.blockers).toEqual([
+      'MARKET_NOT_FRESH',
+      'DAILY_LOSS_LIMIT',
+      'DRAWDOWN_LIMIT',
+      'CONSECUTIVE_LOSSES',
+    ]);
+    expect(body.ledger).toMatchObject({ dailyLossPct: '3.50', drawdownPct: '3.50' });
+  });
+  it('pauses and halts without a password, moving the epoch, once each', async () => {
+    await setRunning();
+    expect((await post('controls/pause').expect(200)).body).toMatchObject({
+      runState: 'PAUSED',
+      reason: 'OPERATOR',
+      stopEpoch: 1,
+    });
+    await post('controls/pause').expect(200);
+    await post('controls/halt').expect(200);
+    await post('controls/pause').expect(200);
+    expect(await state()).toMatchObject({ status: 'HALTED', stopEpoch: 2 });
+    expect(await events()).toEqual(['control.paused', 'control.halted']);
+  });
+  it('keeps a halt over a restart', async () => {
+    await post('controls/halt').expect(200);
+    await app.close();
+    app = await start();
+    expect((await state()).status).toBe('HALTED');
+  });
+  it('ends a halt only after a review, and leaves the account paused', async () => {
+    await ready({ equity: 9600 });
+    await post('controls/review', { password: PASSWORD, note: 'nothing to see' }).expect(409);
+    await post('controls/halt').expect(200);
+    await post('controls/review', { password: PASSWORD, note: 'short' }).expect(422);
+    await post('controls/review', { password: 'wrong', note: 'long enough note' }).expect(403);
+    await post('controls/review', { password: PASSWORD, note: 'long enough note' }).expect(200);
+    expect(await state()).toMatchObject({ status: 'PAUSED', stopEpoch: 2 });
+    expect((await risk()).ledger.drawdownPct).toBe('0.00');
+    const event = await prisma.auditEvent.findFirstOrThrow({
+      where: { eventType: 'control.reviewed' },
+    });
+    expect(event.details).toMatchObject({ note: 'long enough note', previousPeakEquity: '10000' });
+  });
+  it('asks the worker to close everything only when spelled out', async () => {
+    await setRunning();
+    await post('controls/flatten').expect(422);
+    await post('controls/flatten', { confirm: 'yes' }).expect(422);
+    expect((await state()).status).toBe('RUNNING');
+    const { body } = await post('controls/flatten', { confirm: 'CLOSE ALL' }).expect(200);
+    expect(body).toMatchObject({ runState: 'PAUSED', closingAll: true });
+    // The request alone trades nothing.
+    expect(await prisma.orderIntent.count()).toBe(0);
+  });
+  it('adds a policy version while stopped, within the ceilings', async () => {
+    const limits = { ...EXAMPLE_RISK_POLICY, riskPerTradePct: '0.10' };
+    await setRunning();
+    await post('risk-policies', { password: PASSWORD, limits }).expect(409);
+    await post('controls/pause').expect(200);
+    for (const bad of [
+      { ...limits, maxDailyLossPct: '50' },
+      { ...limits, allowStopWidening: true },
+      { ...limits, extra: 1 },
+      {},
+    ])
+      await post('risk-policies', { password: PASSWORD, limits: bad }).expect(422);
+    await post('risk-policies', { password: 'wrong', limits }).expect(403);
+    const { body } = await post('risk-policies', { password: PASSWORD, limits }).expect(201);
+    expect(body).toMatchObject({ version: 2, limits: { riskPerTradePct: '0.10' } });
+    expect((await risk()).policy.version).toBe(2);
+  });
+  it('hides and refuses accounts of other owners, and demo accounts', async () => {
+    const other = await prisma.user.create({ data: { email: 'e@example.test', passwordHash } });
+    const foreign = await createAccount(other.id, 'SIM-5');
+    const demo = await createAccount(ownerId, 'D-3', 'DEMO');
+    for (const command of ['controls/pause', 'controls/halt']) {
+      await post(command, {}, foreign.id).expect(404);
+      await post(command, {}, demo.id).expect(409);
+    }
+    await post('controls/start', { password: PASSWORD, stopEpoch: 0 }, foreign.id).expect(404);
+    await post('controls/start', { password: PASSWORD, stopEpoch: 0 }, demo.id).expect(409);
+  });
+  it('refuses viewers, other origins and missing sessions', async () => {
+    const server = app.getHttpServer();
+    const path = `/api/v1/accounts/${accountId}/controls/pause`;
+    await request(server).post(path).set('Origin', config.webOrigin).expect(401);
+    await request(server).post(path).set('Cookie', cookie).set('Origin', 'http://x').expect(403);
+    await prisma.user.update({ where: { id: ownerId }, data: { role: 'VIEWER' } });
+    await post('controls/pause').expect(403);
+    await risk();
+  });
+  it('limits password attempts', async () => {
+    const attempt = () => post('controls/start', { password: 'wrong', stopEpoch: 0 });
+    for (let n = 0; n < 10; n++) await attempt().expect(403);
+    await attempt().expect(429);
+  });
+  it('has no route that takes an order', async () => {
+    for (const path of ['orders', 'positions', 'deals', 'controls/open', 'controls/buy'])
+      await post(path, { side: 'BUY', quantity: '1' }).expect(404);
   });
 });
 

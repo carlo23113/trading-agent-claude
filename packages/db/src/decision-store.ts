@@ -45,6 +45,8 @@ export interface StoredDecision {
   decision: Decision;
   candidate: Candidate | null;
   run: DecisionRow['run'];
+  /** The risk engine's verdict for the account asked about, once it has one. */
+  check: { verdict: 'APPROVED' | 'REJECTED'; reasons: string[] } | null;
 }
 
 /** The journal of what was decided for each snapshot, and how. */
@@ -151,6 +153,7 @@ export class DecisionStore {
 
   /** Newest first. IDs are time-ordered, so the last ID of a page is the cursor for the next. */
   async list(options: {
+    accountId?: string;
     limit: number;
     before?: string | undefined;
     action?: Decision['action'] | undefined;
@@ -161,7 +164,13 @@ export class DecisionStore {
         ...(options.before ? { id: { lt: options.before } } : {}),
         ...(options.action ? { action: options.action } : {}),
       },
-      include: decisionInclude,
+      include: {
+        ...decisionInclude,
+        checks: {
+          where: options.accountId ? { accountId: options.accountId } : { id: { in: [] } },
+          select: { verdict: true, reasons: true },
+        },
+      },
       orderBy: { id: 'desc' },
       take: options.limit,
     });
@@ -180,6 +189,7 @@ export class DecisionStore {
       }),
       candidate: row.candidate && parseContract('Candidate', row.candidate.document),
       run: row.run,
+      check: row.checks[0] ?? null,
     }));
   }
 }

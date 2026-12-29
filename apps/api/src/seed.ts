@@ -1,7 +1,7 @@
 import { hash } from 'argon2';
 import { existsSync } from 'node:fs';
 import { loadConfig } from '@xau/config';
-import { createPrisma } from '@xau/db';
+import { createPrisma, initPaperAccount } from '@xau/db';
 
 const envFile = new URL('../../../.env', import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -47,7 +47,8 @@ try {
       update: {},
       create: { accountId: account.id, mode: 'PAPER' },
     });
-    console.log(`Seeded owner ${email} and simulated account ${account.id} (PAUSED).`);
+    await initPaperAccount(tx, account.id, config.paper.startingBalance);
+    console.log(`Seeded owner ${email} and simulated account ${account.id}.`);
   });
 } finally {
   await prisma.$disconnect();

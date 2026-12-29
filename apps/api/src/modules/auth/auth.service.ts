@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { AppConfig } from '@xau/config';
 import { hash, verify } from 'argon2';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -56,6 +56,19 @@ export class AuthService {
       );
     });
     return { token, expiresAt, user: { id: user.id, email: user.email, role: user.role } };
+  }
+
+  /** Asked again before anything that allows more risk, so an open session is not enough. */
+  async confirmPassword(user: RequestUser, password: string, correlationId: string): Promise<void> {
+    const { passwordHash } = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (await verify(passwordHash, password)) return;
+    await this.audit.record({
+      actorType: 'USER',
+      actorId: user.id,
+      eventType: 'auth.confirmation_failed',
+      correlationId,
+    });
+    throw new ForbiddenException({ code: 'WRONG_PASSWORD', message: 'The password is incorrect' });
   }
 
   async authenticate(token: string): Promise<RequestUser | null> {

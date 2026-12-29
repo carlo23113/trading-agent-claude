@@ -26,18 +26,21 @@ import { CalendarIngestor } from './calendar-ingestor.js';
 import { Decider } from './decider.js';
 import { MarketIngestor } from './market-ingestor.js';
 import { Poller } from './poller.js';
+import { Trader } from './trader.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 /** Finding out quickly matters: proposals are valid for 90 seconds. */
 const DECISION_POLL_MS = 1000;
+const TRADING_POLL_MS = 1000;
 
-/** Polls the feed and the calendar, and records decisions. Nothing here can trade. */
+/** Polls the feed and the calendar, records decisions and trades on paper. No broker can be reached. */
 @Injectable()
 export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(MarketWorker.name);
   private readonly prisma;
   private readonly pollers: Poller[];
+  private readonly trader: Trader;
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
     const { market, analysis, calendar, llm } = config;
@@ -72,11 +75,24 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
       quoteRetentionHours: market.quoteRetentionHours,
       now: Date.now,
     });
+    this.trader = new Trader({
+      prisma: this.prisma,
+      feedId: feed.id,
+      market: new MarketStore(this.prisma, feed),
+      calendar: calendars,
+      requiredCalendars: providers.map((p) => p.id),
+      marketLimits: market.limits,
+      calendarLimits: calendar.limits,
+      terms: config.paper.terms,
+      riskTimeZone: config.riskDayTimezone,
+      now: Date.now,
+    });
     // Separate loops, so a slow calendar or model cannot age the price feed.
     this.pollers = [
       new Poller('Economic calendar', () => news.tick(), calendar.pollMs, this.logger),
       new Poller('Market ingestion', () => ingestor.tick(), market.quotePollMs, this.logger),
       new Poller('Decisions', () => decider.tick(), DECISION_POLL_MS, this.logger),
+      new Poller('Paper trading', () => this.trader.tick(), TRADING_POLL_MS, this.logger),
     ];
   }
 
@@ -88,6 +104,7 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
   }
   async onApplicationShutdown(): Promise<void> {
     await Promise.all(this.pollers.map((poller) => poller.stop()));
+    await this.trader.release();
     await this.prisma.$disconnect();
   }
 }

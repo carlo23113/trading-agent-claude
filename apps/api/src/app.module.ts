@@ -17,6 +17,7 @@ import { HealthController } from './modules/health/health.controller.js';
 import { MarketController } from './modules/market/market.controller.js';
 import { MarketService } from './modules/market/market.service.js';
 import { DecisionsController } from './modules/decisions/decisions.controller.js';
+import { TradingController } from './modules/trading/trading.controller.js';
 import { StrategiesController } from './modules/strategies/strategies.controller.js';
 
 @Module({})
@@ -33,6 +34,7 @@ export class AppModule {
         CalendarController,
         StrategiesController,
         DecisionsController,
+        TradingController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },

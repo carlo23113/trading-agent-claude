@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ModeBanner from '../app/components/ModeBanner.vue';
+import TradingControls from '../app/components/TradingControls.vue';
+import type { Risk } from '../app/utils/trading';
 import ReadinessList from '../app/components/ReadinessList.vue';
 
 const status = {
@@ -13,15 +15,81 @@ const status = {
   displayTimezone: 'Asia/Manila',
 } as const;
 
+const risk = {
+  runState: 'PAUSED',
+  reason: 'WORKER_RESTARTED',
+  stopEpoch: 7,
+  closingAll: false,
+  workerActive: true,
+  blockers: [],
+  ledger: null,
+  policy: null,
+  source: 'SIMULATED',
+} as Risk;
+
 describe('ModeBanner', () => {
+  it.each([
+    [{ ...risk, runState: 'RUNNING' } as Risk, 'New entries are running.'],
+    [{ ...risk, runState: 'RUNNING', workerActive: false } as Risk, 'worker is not running'],
+    [{ ...risk, runState: 'HALTED' } as Risk, 'Halted'],
+    [null, 'Entry state unknown.'],
+  ])('never claims a pause it does not know of', (state, text) => {
+    const banner = mount(ModeBanner, { props: { status, risk: state } }).text();
+    expect(banner).toContain(text);
+    expect(banner).not.toContain('paused');
+  });
   it('shows the effective mode, not the requested one', () => {
-    const text = mount(ModeBanner, { props: { status } }).text();
+    const text = mount(ModeBanner, { props: { status, risk } }).text();
     expect(text).toContain('PAPER');
     expect(text).toContain('paused');
     expect(text).not.toContain('DEMO');
   });
   it('says the mode is unknown when the API is unreachable', () => {
     expect(mount(ModeBanner, { props: { status: null } }).text()).toContain('Mode unknown');
+  });
+});
+
+describe('TradingControls', () => {
+  const controls = (over: Partial<Risk> = {}) =>
+    mount(TradingControls, { props: { risk: { ...risk, ...over } } });
+  const press = (w: ReturnType<typeof controls>, name: string) =>
+    w
+      .findAll('button')
+      .find((b) => b.text() === name)!
+      .trigger('click');
+
+  it('starts only with a password, for the state that was shown', async () => {
+    const w = controls();
+    await press(w, 'Start entries');
+    expect(w.emitted('command')).toBeUndefined();
+    await w.get('input[type=password]').setValue('secret');
+    await w.get('form').trigger('submit');
+    expect(w.emitted('command')).toEqual([['start', { password: 'secret', stopEpoch: 7 }]]);
+  });
+  it('stops at once, but asks before closing positions', async () => {
+    const w = controls({ runState: 'RUNNING' });
+    await press(w, 'Pause entries');
+    await press(w, 'Halt');
+    expect(w.emitted('command')).toEqual([
+      ['pause', {}],
+      ['halt', {}],
+    ]);
+    await press(w, 'Close all positions');
+    expect(w.emitted('command')).toHaveLength(2);
+    await w.get('form').trigger('submit');
+    expect(w.emitted('command')![2]).toEqual(['flatten', { confirm: 'CLOSE ALL' }]);
+  });
+  it('cannot start while something is in the way, and says what', () => {
+    const w = controls({ blockers: ['MARKET_NOT_FRESH', 'NEW_CODE'] });
+    const start = w.findAll('button').find((b) => b.text() === 'Start entries')!;
+    expect(start.attributes('disabled')).toBeDefined();
+    expect(w.get('[data-testid=blockers]').text()).toMatch(/not up to date.*NEW_CODE/);
+  });
+  it('offers a review, not a start, after a halt', () => {
+    const names = controls({ runState: 'HALTED' })
+      .findAll('button')
+      .map((b) => b.text());
+    expect(names).toEqual(['Review halt', 'Close all positions']);
   });
 });
 

@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/RiskPolicy.schema.json",
+  "title": "RiskPolicy",
+  "description": "Reviewed limits for one account. Every limit is required; there are no defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "riskPerTradePct",
+    "maxAggregateOpenRiskPct",
+    "maxDailyLossPct",
+    "maxDrawdownPct",
+    "maxOpenPositions",
+    "maxEntriesPerDay",
+    "maxConsecutiveLosses",
+    "cooldownMinutes",
+    "minNetRewardRisk",
+    "maxSpreadPoints",
+    "maxSlippagePoints",
+    "maxQuantity",
+    "maxLeverage",
+    "minFreeMarginPct",
+    "maxDecisionAgeMs",
+    "allowStopWidening",
+    "allowAveragingDown",
+    "allowPyramiding"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "riskPerTradePct": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxAggregateOpenRiskPct": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxDailyLossPct": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxDrawdownPct": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxOpenPositions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "More than one is not supported in v1"
+    },
+    "maxEntriesPerDay": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "maxConsecutiveLosses": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "cooldownMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440,
+      "description": "After any close"
+    },
+    "minNetRewardRisk": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxSpreadPoints": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "maxSlippagePoints": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "maxQuantity": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxLeverage": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "minFreeMarginPct": {
+      "type": "string",
+      "pattern": "^\\d{1,8}(\\.\\d{1,8})?$",
+      "description": "Non-negative decimal string"
+    },
+    "maxDecisionAgeMs": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000
+    },
+    "allowStopWidening": {
+      "type": "boolean",
+      "const": false
+    },
+    "allowAveragingDown": {
+      "type": "boolean",
+      "const": false
+    },
+    "allowPyramiding": {
+      "type": "boolean",
+      "const": false
+    }
+  }
+}

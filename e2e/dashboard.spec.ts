@@ -1,7 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_OWNER } from '../playwright.config.js';
 
-async function signIn(page: Page): Promise<void> {
+/** Sign-in is rate limited, so most tests share one session. */
+let session: Awaited<ReturnType<ReturnType<Page['context']>['cookies']>> = [];
+async function signIn(page: Page, fresh = false): Promise<void> {
+  if (session.length && !fresh) {
+    await page.context().addCookies(session);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'XAUUSD desk' })).toBeVisible();
+    await page.waitForLoadState('domcontentloaded');
+    return;
+  }
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
   // Wait for hydration, or the form would submit natively.
@@ -10,6 +19,7 @@ async function signIn(page: Page): Promise<void> {
   await page.getByLabel('Password').fill(E2E_OWNER.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'XAUUSD desk' })).toBeVisible();
+  if (!fresh) session = await page.context().cookies();
 }
 
 test('refuses a wrong password and shows the mode before sign-in', async ({ page }) => {
@@ -27,11 +37,11 @@ test('overview shows simulated PAPER, service health and no invented figures', a
   const banner = page.getByTestId('mode-banner');
   await expect(banner).toContainText('PAPER');
   await expect(banner).toContainText('Simulated execution');
-  await expect(banner).toContainText('paused');
+  await expect(banner).toContainText('New entries are paused.');
   for (const check of ['database', 'redis', 'analysis'])
     await expect(page.getByTestId(`check-${check}`)).toHaveText('up');
   await expect(page.getByTestId('quote')).toContainText(/\d{4}\.\d{2} \/ \d{4}\.\d{2}/);
-  await expect(page.getByText('Unavailable', { exact: true })).toHaveCount(3);
+  await expect(page.getByTestId('figure')).toHaveText(['$10000.00', '$0.00', '0.00%']);
 
   await page.route('**/api/v1/ready', (route) => route.abort());
   await page.getByRole('button', { name: 'Check again' }).click();
@@ -161,8 +171,58 @@ test('decisions are recorded, explained and labelled as a fake model', async ({ 
     await page.screenshot({ path: `${process.env['SHOT']}-decisions.png`, fullPage: true });
 });
 
+test('an operator can start, pause, halt and review, and the server confirms each', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Trading' }).click();
+  await expect(page.getByTestId('trading-origin')).toContainText('Pretend money');
+  await expect(page.getByTestId('ledger')).toContainText('$10000.00');
+  const state = page.getByTestId('run-state');
+  const banner = page.getByTestId('run-banner');
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await expect(state).toContainText('paused');
+  if (process.env['SHOT'])
+    await page.screenshot({ path: `${process.env['SHOT']}-trading.png`, fullPage: true });
+
+  // The simulated market also has weekends, when entries cannot start.
+  const start = page.getByRole('button', { name: 'Start entries' });
+  await expect(page.getByTestId('blockers').or(start)).not.toHaveCount(0);
+  if (await start.isEnabled()) {
+    await start.click();
+    await page.getByLabel('Your password').fill('not the password');
+    await press('Confirm start');
+    await expect(page.getByRole('alert')).toContainText('incorrect');
+    await expect(state).toContainText('paused');
+    await page.getByLabel('Your password').fill(E2E_OWNER.password);
+    await press('Confirm start');
+    await expect(state).toContainText('running');
+    await expect(banner).toContainText('running');
+    await press('Pause entries');
+    await expect(state).toContainText('paused');
+  } else await expect(page.getByTestId('blockers')).toContainText('market is closed');
+
+  await press('Halt');
+  await expect(state).toContainText('Halted');
+  await expect(banner).toContainText('Halted');
+  await page.reload();
+  await expect(state).toContainText('Halted');
+  await press('Review halt');
+  await page.getByLabel('What you found').fill('Halted by the browser test.');
+  await page.getByLabel('Your password').fill(E2E_OWNER.password);
+  await press('End the halt');
+  await expect(state).toContainText('paused');
+  await press('Close all positions');
+  await press('Confirm close all');
+  await expect(state).toContainText('paused');
+});
+
 test('offers no way to trade or enable live mode', async ({ page }) => {
   await signIn(page);
+  await page.goto('/trading');
+  await expect(page.getByTestId('ledger')).toBeVisible();
+  await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /buy|sell|order/i })).toHaveCount(0);
   for (const path of ['/', '/chart', '/proposals', '/decisions', '/calendar']) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
@@ -171,7 +231,7 @@ test('offers no way to trade or enable live mode', async ({ page }) => {
 });
 
 test('signing out ends the session', async ({ page }) => {
-  await signIn(page);
+  await signIn(page, true);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get('/api/v1/market/snapshot/latest')).status()).toBe(401);

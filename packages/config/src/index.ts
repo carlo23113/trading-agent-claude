@@ -85,6 +85,10 @@ const schema = z.object({
   NEWS_SETTLE_MINUTES: z.coerce.number().int().min(0).max(1440),
   NEWS_MAX_RANGE_RATIO: z.coerce.number().min(1).max(100),
   NEWS_MAX_SPREAD_RATIO: z.coerce.number().gt(0).max(100),
+  SIMULATOR_STARTING_BALANCE: z.string().regex(/^[1-9]\d{0,8}(\.\d{1,2})?$/),
+  SIMULATOR_COMMISSION_PER_LOT_SIDE: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/),
+  SIMULATOR_SLIPPAGE_POINTS: z.coerce.number().int().min(0).max(1000),
+  SIMULATOR_LEVERAGE: z.string().regex(/^[1-9]\d{0,2}$/),
   SIMULATOR_SEED: z.coerce.number().int().min(1).max(2_147_483_647),
   MT5_BRIDGE_BASE_URL: blankable,
   MT5_EXPECTED_DEMO_ACCOUNT: blankable,
@@ -129,6 +133,11 @@ export interface AppConfig {
       maxRangeRatio: number;
       maxSpreadRatio: number;
     };
+  };
+  /** Assumed costs of the paper broker. A real broker's will differ. */
+  paper: {
+    startingBalance: string;
+    terms: { commissionPerLotPerSide: string; leverage: string; slippagePoints: number };
   };
   market: {
     /** Names the origin. Changing the seed changes the feed, so histories never mix. */
@@ -236,6 +245,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
         settleMs: e.NEWS_SETTLE_MINUTES * 60_000,
         maxRangeRatio: e.NEWS_MAX_RANGE_RATIO,
         maxSpreadRatio: e.NEWS_MAX_SPREAD_RATIO,
+      },
+    },
+    paper: {
+      startingBalance: e.SIMULATOR_STARTING_BALANCE,
+      terms: {
+        commissionPerLotPerSide: e.SIMULATOR_COMMISSION_PER_LOT_SIDE,
+        leverage: e.SIMULATOR_LEVERAGE,
+        slippagePoints: e.SIMULATOR_SLIPPAGE_POINTS,
       },
     },
     market: {

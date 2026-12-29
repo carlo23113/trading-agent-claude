@@ -4,7 +4,15 @@ import { formatAge } from '~/utils/market';
 const { data: readiness, refresh, status: loading } = await useReadiness();
 const { latest, loaded } = useMarket();
 const { news, newsLoaded } = useNews();
-const unavailable = ['Account equity', 'Open risk', 'Daily drawdown'];
+const risk = useRisk();
+const figures = computed(() => {
+  const l = risk.value?.ledger;
+  return [
+    ['Simulated equity', l && `$${l.equity}`],
+    ['Open risk', l && `$${l.openRisk}`],
+    ['Loss today', l && `${l.dailyLossPct}%`],
+  ] as const;
+});
 </script>
 
 <template>
@@ -22,9 +30,10 @@ const unavailable = ['Account equity', 'Open risk', 'Daily drawdown'];
           </dd>
           <dd v-else class="text-muted">Unavailable</dd>
         </div>
-        <div v-for="label in unavailable" :key="label" class="flex justify-between py-2">
+        <div v-for="[label, value] in figures" :key="label" class="flex justify-between py-2">
           <dt>{{ label }}</dt>
-          <dd class="text-muted">Unavailable</dd>
+          <dd v-if="value" class="tabular-nums" data-testid="figure">{{ value }}</dd>
+          <dd v-else class="text-muted">Unavailable</dd>
         </div>
       </dl>
       <MarketHealth v-if="loaded" :health="latest?.health ?? null" class="mt-3" />
