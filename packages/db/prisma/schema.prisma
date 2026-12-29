@@ -225,6 +225,7 @@ model MarketSnapshot {
   quote          Quote                @relation(fields: [quoteId], references: [id], onDelete: Restrict)
   macro          MacroSnapshot?       @relation(fields: [macroId], references: [id], onDelete: Restrict)
   evaluations    StrategyEvaluation[]
+  analysisRun    AnalysisRun?
 
   @@unique([feedId, symbol, triggerCloseAt])
   @@index([quoteId])
@@ -294,7 +295,10 @@ model StrategyCandidate {
   document     Json
   evaluation   StrategyEvaluation @relation(fields: [evaluationId, snapshotId, strategyId], references: [id, snapshotId, strategyId], onDelete: Restrict)
 
+  decisions    TradeDecision[]
+
   @@unique([snapshotId, strategyId, fingerprint])
+  @@unique([id, snapshotId])
   @@map("strategy_candidates")
 }
 
@@ -380,4 +384,75 @@ model MacroSnapshot {
   snapshots    MarketSnapshot[]
 
   @@map("macro_snapshots")
+}
+
+enum RunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  /// The rules alone required waiting, so no model was asked.
+  SKIPPED
+}
+
+enum DecisionAction {
+  SELECT
+  WAIT
+}
+
+/// At most one per snapshot, claimed before the model is asked, so a restart never asks twice.
+model AnalysisRun {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  snapshotId    String         @unique @map("snapshot_id") @db.Uuid
+  status        RunStatus      @default(RUNNING)
+  errorCode     String?        @map("error_code")
+  provider      String?
+  modelId       String?        @map("model_id")
+  promptVersion String?        @map("prompt_version")
+  promptHash    String?        @map("prompt_hash")
+  schemaVersion String         @map("schema_version")
+  inputTokens   Int            @default(0) @map("input_tokens")
+  outputTokens  Int            @default(0) @map("output_tokens")
+  latencyMs     Int?           @map("latency_ms")
+  startedAt     DateTime       @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?      @map("finished_at") @db.Timestamptz(6)
+  snapshot      MarketSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  toolCalls     LlmToolCall[]
+  decision      TradeDecision?
+
+  @@unique([id, snapshotId])
+  @@index([status, startedAt])
+  @@map("analysis_runs")
+}
+
+/// What a model asked for. Hashes only, never contents.
+model LlmToolCall {
+  runId      String      @map("run_id") @db.Uuid
+  ordinal    Int
+  toolName   String      @map("tool_name")
+  accepted   Boolean
+  argsHash   String      @map("args_hash")
+  resultHash String?     @map("result_hash")
+  latencyMs  Int         @map("latency_ms")
+  run        AnalysisRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@id([runId, ordinal])
+  @@map("llm_tool_calls")
+}
+
+/// The validated decision. Advice only: nothing reads this table to place orders.
+model TradeDecision {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  runId       String             @unique @map("run_id") @db.Uuid
+  snapshotId  String             @map("snapshot_id") @db.Uuid
+  action      DecisionAction
+  candidateId String?            @map("candidate_id") @db.Uuid
+  reasonCode  String             @map("reason_code")
+  summary     String
+  evidenceIds String[]           @map("evidence_ids")
+  decidedAt   DateTime           @map("decided_at") @db.Timestamptz(6)
+  run         AnalysisRun        @relation(fields: [runId, snapshotId], references: [id, snapshotId], onDelete: Restrict)
+  candidate   StrategyCandidate? @relation(fields: [candidateId, snapshotId], references: [id, snapshotId], onDelete: Restrict)
+
+  @@unique([runId, snapshotId])
+  @@map("trade_decisions")
 }

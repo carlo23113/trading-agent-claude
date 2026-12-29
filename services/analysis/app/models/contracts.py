@@ -291,6 +291,64 @@ class Decision(BaseModel):
     summary: Annotated[str, Field(max_length=1000)]
 
 
+class Limits(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    timeoutMs: Annotated[int, Field(ge=1, le=60000)]
+    maxToolCalls: Annotated[int, Field(ge=1, le=20)]
+    maxTokens: Annotated[int, Field(ge=1, le=1000000)]
+
+
+class ToolCall(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    ordinal: Annotated[int, Field(ge=0)]
+    tool: Annotated[str, Field(max_length=128, min_length=1)]
+    accepted: bool
+    argsHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+    resultHash: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None
+    latencyMs: Annotated[int, Field(ge=0)]
+
+
+class DecisionRun(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    runId: Annotated[str, Field(max_length=128, min_length=1)]
+    snapshotId: Annotated[str, Field(max_length=128, min_length=1)]
+    provider: Annotated[str, Field(max_length=128, min_length=1)]
+    model: Annotated[str, Field(max_length=128, min_length=1)]
+    promptVersion: Annotated[str, Field(max_length=128, min_length=1)]
+    promptHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+    errorCode: (
+        Literal[
+            "TIMEOUT",
+            "REFUSAL",
+            "INVALID_OUTPUT",
+            "WRONG_SNAPSHOT",
+            "UNKNOWN_CANDIDATE",
+            "INVALID_EVIDENCE",
+            "FORBIDDEN_TOOL",
+            "INVALID_TOOL_ARGUMENTS",
+            "TOO_MANY_TOOL_CALLS",
+            "TOKEN_LIMIT",
+            "PROVIDER_ERROR",
+        ]
+        | None
+    )
+    decision: Decision
+    toolCalls: Annotated[list[ToolCall], Field(max_length=50)]
+    inputTokens: Annotated[int, Field(ge=0)]
+    outputTokens: Annotated[int, Field(ge=0)]
+    latencyMs: Annotated[int, Field(ge=0)]
+
+
 class EconomicEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -816,6 +874,25 @@ class AnalysisResult(BaseModel):
     evaluations: list[StrategyEvaluation]
 
 
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    runId: Annotated[str, Field(max_length=128, min_length=1)]
+    snapshot: MarketSnapshot
+    macro: MacroSnapshot
+    evaluations: Annotated[
+        list[StrategyEvaluation],
+        Field(
+            description="Only evaluations with candidates that are still valid",
+            max_length=20,
+        ),
+    ]
+    limits: Limits
+
+
 class ContractBundle(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -828,6 +905,8 @@ class ContractBundle(BaseModel):
     Bar_1: Annotated[Bar | None, Field(alias="Bar")] = None
     Candidate_1: Annotated[Candidate | None, Field(alias="Candidate")] = None
     Decision_1: Annotated[Decision | None, Field(alias="Decision")] = None
+    DecisionRequest_1: Annotated[DecisionRequest | None, Field(alias="DecisionRequest")] = None
+    DecisionRun_1: Annotated[DecisionRun | None, Field(alias="DecisionRun")] = None
     EconomicEvent_1: Annotated[EconomicEvent | None, Field(alias="EconomicEvent")] = None
     Evidence_1: Annotated[Evidence | None, Field(alias="Evidence")] = None
     Feature_1: Annotated[Feature | None, Field(alias="Feature")] = None

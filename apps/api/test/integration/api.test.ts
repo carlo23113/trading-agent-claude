@@ -4,8 +4,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '@xau/config';
-import { parseContract, type StrategyEvaluation } from '@xau/contracts';
-import { CalendarStore, createPrisma, MarketStore, StrategyStore } from '@xau/db';
+import { parseContract, type Decision, type StrategyEvaluation } from '@xau/contracts';
+import { CalendarStore, createPrisma, DecisionStore, MarketStore, StrategyStore } from '@xau/db';
 import { loadFixture } from '@xau/test-fixtures';
 import { randomUUID } from 'node:crypto';
 import { testEnv } from '@xau/db/testing';
@@ -320,6 +320,8 @@ describe('strategies', () => {
           quoteId: quote.id,
           bars: [],
           features: [],
+          missingFields: [],
+          status: 'FRESH',
         }),
         macro: parseContract('MacroSnapshot', {
           ...(loadFixture('macro-snapshot') as object),
@@ -398,6 +400,101 @@ describe('strategies', () => {
       await list(query).expect(422);
     },
   );
+  describe('decisions', () => {
+    const decisions = (query = '', id = accountId) => get(`accounts/${id}/decisions${query}`);
+    /** Three snapshots: the newest proposal is selected, the others wait without a model. */
+    const decided = async () => {
+      await analysed(3);
+      const store = new DecisionStore(prisma, config.market.feedId);
+      const at = Date.parse('2026-12-01T12:15:02Z');
+      for (const { snapshot, evaluations } of await store.undecided(0)) {
+        const [candidate] = evaluations[0]!.candidates;
+        const decision: Decision = {
+          schemaVersion: '1.0',
+          action: candidate ? 'SELECT' : 'WAIT',
+          snapshotId: snapshot.id,
+          candidateId: candidate?.candidateId ?? null,
+          evidenceIds: candidate?.evidenceIds ?? [],
+          reasonCode: candidate ? 'SETUP_ELIGIBLE' : 'NO_SETUP',
+          summary: '<img src=x onerror=alert(1)>',
+        };
+        const runId = (await store.begin(snapshot.id, at))!;
+        const run = {
+          schemaVersion: '1.0' as const,
+          runId,
+          snapshotId: snapshot.id,
+          provider: 'MOCK',
+          model: 'mock-rule-1',
+          promptVersion: '1.0.0',
+          promptHash: '0'.repeat(64),
+          errorCode: null,
+          decision,
+          toolCalls: [
+            {
+              ordinal: 0,
+              tool: 'submit_decision',
+              accepted: true,
+              argsHash: '1'.repeat(64),
+              resultHash: null,
+              latencyMs: 1,
+            },
+          ],
+          inputTokens: 10,
+          outputTokens: 5,
+          latencyMs: 3,
+        };
+        await store.finish(runId, {
+          status: candidate ? 'SUCCEEDED' : 'SKIPPED',
+          errorCode: null,
+          decision,
+          run: candidate ? run : null,
+          at,
+        });
+      }
+    };
+
+    it('shows how each decision was made, and which proposal was selected', async () => {
+      await decided();
+      const { body } = await decisions('?action=SELECT').expect(200);
+      expect(body.items).toHaveLength(1);
+      const [item] = body.items;
+      parseContract('Decision', item.decision);
+      expect(item).toMatchObject({
+        source: 'SIMULATED',
+        candidate: { candidateId: item.decision.candidateId },
+        run: { status: 'SUCCEEDED', provider: 'MOCK', toolCalls: [{ tool: 'submit_decision' }] },
+      });
+    });
+    it('pages newest first without repeats', async () => {
+      await decided();
+      const first = (await decisions('?limit=2').expect(200)).body;
+      const rest = (await decisions(`?limit=2&cursor=${first.nextCursor}`).expect(200)).body;
+      const ids = [...first.items, ...rest.items].map((i: { id: string }) => i.id);
+      expect(ids).toEqual([...new Set(ids)].sort().reverse());
+      expect(ids).toHaveLength(3);
+      expect(rest.nextCursor).toBeNull();
+    });
+    it('shows a DEMO account nothing and hides accounts of other owners', async () => {
+      await decided();
+      const demo = await createAccount(ownerId, 'D-2', 'DEMO');
+      expect((await decisions('', demo.id).expect(200)).body.items).toEqual([]);
+      const other = await prisma.user.create({ data: { email: 'd@example.test', passwordHash } });
+      const foreign = await createAccount(other.id, 'SIM-4');
+      await decisions('', foreign.id).expect(404);
+      await request(app.getHttpServer()).get(`/api/v1/accounts/${accountId}/decisions`).expect(401);
+    });
+    it.each(['?limit=0', '?action=BUY', '?cursor=x', '?other=1'])('rejects %s', async (query) => {
+      await decisions(query).expect(422);
+    });
+    it('offers no way to write or act on a decision', async () => {
+      for (const method of ['post', 'put', 'patch', 'delete'] as const)
+        await request(app.getHttpServer())
+          [method](`/api/v1/accounts/${accountId}/decisions`)
+          .set('Cookie', cookie)
+          .set('Origin', config.webOrigin)
+          .expect(404);
+    });
+  });
   it('offers no way to change a strategy', async () => {
     await analysed(1);
     for (const method of ['post', 'put', 'patch', 'delete'] as const)

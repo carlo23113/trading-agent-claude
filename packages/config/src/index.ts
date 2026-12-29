@@ -48,6 +48,9 @@ const schema = z.object({
   MARKET_DATA_ADAPTER: z.enum(['FIXTURE', 'MT5']),
   CALENDAR_PROVIDER: z.enum(['FIXTURE']),
   LLM_PROVIDER: z.enum(['MOCK']),
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000),
+  LLM_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(20),
+  LLM_MAX_TOKENS: z.coerce.number().int().min(1).max(1_000_000),
   DATABASE_URL: url('postgresql:', 'postgres:'),
   REDIS_URL: url('redis:', 'rediss:'),
   ANALYSIS_BASE_URL: url('http:', 'https:'),
@@ -114,6 +117,7 @@ export interface AppConfig {
   sessionSecret: string;
   sessionTtlMinutes: number;
   secureCookies: boolean;
+  llm: { provider: 'MOCK'; limits: { timeoutMs: number; maxToolCalls: number; maxTokens: number } };
   calendar: {
     pollMs: number;
     limits: {
@@ -214,6 +218,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     sessionSecret: e.SESSION_SECRET,
     sessionTtlMinutes: e.SESSION_TTL_MINUTES,
     secureCookies: new URL(e.WEB_ORIGIN).protocol === 'https:',
+    llm: {
+      provider: e.LLM_PROVIDER,
+      limits: {
+        timeoutMs: e.LLM_TIMEOUT_MS,
+        maxToolCalls: e.LLM_MAX_TOOL_CALLS,
+        maxTokens: e.LLM_MAX_TOKENS,
+      },
+    },
     calendar: {
       pollMs: e.CALENDAR_POLL_SECONDS * 1000,
       limits: {

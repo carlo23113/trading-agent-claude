@@ -28,6 +28,29 @@ describe('fixtures satisfy their contracts', () => {
   });
 });
 
+const run = (over: object = {}) => {
+  const decision = make('decision') as { snapshotId: string };
+  return {
+    schemaVersion: '1.0',
+    runId: 'run-1',
+    snapshotId: decision.snapshotId,
+    provider: 'MOCK',
+    model: 'mock-rule-1',
+    promptVersion: '1.0.0',
+    promptHash: '0'.repeat(64),
+    errorCode: null,
+    decision,
+    toolCalls: [],
+    inputTokens: 0,
+    outputTokens: 0,
+    latencyMs: 1,
+    ...over,
+  };
+};
+it('accepts a run whose decision is about its own snapshot', () => {
+  expect(parseContract('DecisionRun', run())).toBeTruthy();
+});
+
 describe('rejections', () => {
   it.each<[string, ContractName, object]>([
     ['LIVE mode intent', 'ApprovedIntent', make('intent-open', { mode: 'LIVE' })],
@@ -73,6 +96,8 @@ describe('rejections', () => {
       make('decision', { action: 'WAIT', reasonCode: 'NO_SETUP' }),
     ],
     ['decision carrying a lot size', 'Decision', make('decision', { quantity: '1.00' })],
+    ['run that selects despite an error', 'DecisionRun', run({ errorCode: 'TIMEOUT' })],
+    ['run about another snapshot', 'DecisionRun', run({ snapshotId: 'other' })],
     ['OPEN without stop', 'ApprovedIntent', make('intent-open', { stopLoss: null })],
     ['OPEN without target', 'ApprovedIntent', make('intent-open', { takeProfit: null })],
     ['CLOSE without position', 'ApprovedIntent', make('intent-open', { operation: 'CLOSE' })],

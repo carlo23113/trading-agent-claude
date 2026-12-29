@@ -1,5 +1,6 @@
 import type { ContractMap, ContractName } from './generated/schemas.js';
 import type {
+  DecisionRun,
   EconomicEvent,
   MacroSnapshot,
   AnalysisResult,
@@ -160,6 +161,15 @@ const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] 
       if (d.reasonCode !== 'SETUP_ELIGIBLE')
         issues.push({ path: '/reasonCode', message: 'must be SETUP_ELIGIBLE for SELECT' });
     }
+    return issues;
+  },
+
+  DecisionRun: (r: DecisionRun) => {
+    const issues = semanticIssues('Decision', r.decision);
+    if (r.errorCode !== null && r.decision.action !== 'WAIT')
+      issues.push({ path: '/decision/action', message: 'must be WAIT after an error' });
+    if (r.decision.snapshotId !== r.snapshotId)
+      issues.push({ path: '/decision/snapshotId', message: 'must be the snapshot of the run' });
     return issues;
   },
 

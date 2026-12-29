@@ -148,9 +148,22 @@ test('chart shows a proposal with its levels and evidence', async ({ page }) => 
     await page.screenshot({ path: `${process.env['SHOT']}-chart.png`, fullPage: true });
 });
 
+test('decisions are recorded, explained and labelled as a fake model', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Decisions' }).click();
+  await expect(page.getByTestId('decision-origin')).toContainText('fixed rule');
+  // Recorded by the real worker for the snapshot it took on starting.
+  await page.getByText('All decisions', { exact: true }).click();
+  await expect(page.getByTestId('decisions').getByRole('row').first()).toBeVisible({
+    timeout: 25_000,
+  });
+  if (process.env['SHOT'])
+    await page.screenshot({ path: `${process.env['SHOT']}-decisions.png`, fullPage: true });
+});
+
 test('offers no way to trade or enable live mode', async ({ page }) => {
   await signIn(page);
-  for (const path of ['/', '/chart', '/proposals', '/calendar']) {
+  for (const path of ['/', '/chart', '/proposals', '/decisions', '/calendar']) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /buy|sell|start|trade/i })).toHaveCount(0);

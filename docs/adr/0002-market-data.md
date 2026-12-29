@@ -40,7 +40,7 @@ which shows as out of date.
 | README                               | Here                         | Reason                                       |
 | ------------------------------------ | ---------------------------- | -------------------------------------------- |
 | BullMQ polling schedule              | A loop in the worker         | One idempotent poller has nothing to queue   |
-| WebSocket updates                    | Polling every two seconds    | Enough for one operator; revisit in Phase 4  |
+| WebSocket updates                    | Polling every two seconds    | Enough for one operator; kept in Phase 4     |
 | Specs and snapshots keyed by account | Keyed by feed                | Simulated prices belong to no broker account |
 | Forming bar shown and labelled       | Closed bars and the bid only | The forming bar is never stored              |
 

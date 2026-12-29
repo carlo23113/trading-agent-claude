@@ -7,6 +7,8 @@ import type {
   Bar,
   Candidate,
   Decision,
+  DecisionRequest,
+  DecisionRun,
   EconomicEvent,
   Evidence,
   Feature,
@@ -25,6 +27,8 @@ export interface ContractMap {
   Bar: Bar;
   Candidate: Candidate;
   Decision: Decision;
+  DecisionRequest: DecisionRequest;
+  DecisionRun: DecisionRun;
   EconomicEvent: EconomicEvent;
   Evidence: Evidence;
   Feature: Feature;
@@ -513,6 +517,114 @@ export const schemas: Record<ContractName, object> = {
         enum: ['SETUP_ELIGIBLE', 'NO_SETUP', 'CONFLICT', 'DATA_UNAVAILABLE', 'NEWS_RISK'],
       },
       summary: { type: 'string', maxLength: 1000 },
+    },
+  },
+  DecisionRequest: {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: 'https://xau.local/schemas/v1/DecisionRequest.schema.json',
+    title: 'DecisionRequest',
+    description: 'Everything a model may see, frozen. The analysis service fetches nothing itself.',
+    type: 'object',
+    additionalProperties: false,
+    required: ['schemaVersion', 'runId', 'snapshot', 'macro', 'evaluations', 'limits'],
+    properties: {
+      schemaVersion: { type: 'string', const: '1.0' },
+      runId: { type: 'string', minLength: 1, maxLength: 128 },
+      snapshot: { $ref: 'MarketSnapshot.schema.json' },
+      macro: { $ref: 'MacroSnapshot.schema.json' },
+      evaluations: {
+        type: 'array',
+        items: { $ref: 'StrategyEvaluation.schema.json' },
+        maxItems: 20,
+        description: 'Only evaluations with candidates that are still valid',
+      },
+      limits: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['timeoutMs', 'maxToolCalls', 'maxTokens'],
+        properties: {
+          timeoutMs: { type: 'integer', minimum: 1, maximum: 60000 },
+          maxToolCalls: { type: 'integer', minimum: 1, maximum: 20 },
+          maxTokens: { type: 'integer', minimum: 1, maximum: 1000000 },
+        },
+      },
+    },
+  },
+  DecisionRun: {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: 'https://xau.local/schemas/v1/DecisionRun.schema.json',
+    title: 'DecisionRun',
+    description:
+      'One model run and its validated decision. Any failure is a WAIT with an error code.',
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'schemaVersion',
+      'runId',
+      'snapshotId',
+      'provider',
+      'model',
+      'promptVersion',
+      'promptHash',
+      'errorCode',
+      'decision',
+      'toolCalls',
+      'inputTokens',
+      'outputTokens',
+      'latencyMs',
+    ],
+    properties: {
+      schemaVersion: { type: 'string', const: '1.0' },
+      runId: { type: 'string', minLength: 1, maxLength: 128 },
+      snapshotId: { type: 'string', minLength: 1, maxLength: 128 },
+      provider: { type: 'string', minLength: 1, maxLength: 128 },
+      model: { type: 'string', minLength: 1, maxLength: 128 },
+      promptVersion: { type: 'string', minLength: 1, maxLength: 128 },
+      promptHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+      errorCode: {
+        anyOf: [
+          {
+            type: 'string',
+            enum: [
+              'TIMEOUT',
+              'REFUSAL',
+              'INVALID_OUTPUT',
+              'WRONG_SNAPSHOT',
+              'UNKNOWN_CANDIDATE',
+              'INVALID_EVIDENCE',
+              'FORBIDDEN_TOOL',
+              'INVALID_TOOL_ARGUMENTS',
+              'TOO_MANY_TOOL_CALLS',
+              'TOKEN_LIMIT',
+              'PROVIDER_ERROR',
+            ],
+          },
+          { type: 'null' },
+        ],
+      },
+      decision: { $ref: 'Decision.schema.json' },
+      toolCalls: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ordinal', 'tool', 'accepted', 'argsHash', 'resultHash', 'latencyMs'],
+          properties: {
+            ordinal: { type: 'integer', minimum: 0 },
+            tool: { type: 'string', minLength: 1, maxLength: 128 },
+            accepted: { type: 'boolean' },
+            argsHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+            resultHash: {
+              anyOf: [{ type: 'string', pattern: '^[a-f0-9]{64}$' }, { type: 'null' }],
+            },
+            latencyMs: { type: 'integer', minimum: 0 },
+          },
+        },
+        maxItems: 50,
+      },
+      inputTokens: { type: 'integer', minimum: 0 },
+      outputTokens: { type: 'integer', minimum: 0 },
+      latencyMs: { type: 'integer', minimum: 0 },
     },
   },
   EconomicEvent: {

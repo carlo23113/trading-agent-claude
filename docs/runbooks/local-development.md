@@ -57,6 +57,17 @@ answer with the snapshot. **Proposals** in the dashboard lists them. Nothing pla
 - **Check past results:** `pnpm replay:verify` repeats the newest 100 analyses from stored bars and
   fails if any differ. It needs the analysis service running and writes nothing.
 
+## Decisions
+
+Every snapshot gets one decision: pick one proposal, or wait. **Decisions** in the dashboard lists them
+with the reason. The model is a fixed rule standing in for a real one. It is free, works offline and has
+no judgement. A decision places no order.
+
+- **No model is asked** when there is no valid proposal, data is incomplete or news blocks entries.
+- **Any failure becomes a wait.** The reason is shown in red. A failed run is never repeated.
+- **Limits** are `LLM_TIMEOUT_MS`, `LLM_MAX_TOOL_CALLS` and `LLM_MAX_TOKENS` in `.env`.
+- `LLM_PROVIDER` accepts only `MOCK`. `LLM_MODEL` and `OPENAI_API_KEY` are placeholders and unused.
+
 ## Economic calendar
 
 The worker reads two simulated calendars every minute. Their dates and figures are invented. New

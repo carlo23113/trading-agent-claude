@@ -743,6 +743,59 @@
         },
         "tags": ["strategies"]
       }
+    },
+    "/api/v1/accounts/{id}/decisions": {
+      "get": {
+        "operationId": "DecisionsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "uuid", "type": "string" }
+          },
+          { "name": "limit", "required": false, "in": "query", "schema": { "type": "integer" } },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": { "enum": ["SELECT", "WAIT"], "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DecisionPageDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["decisions"]
+      }
     }
   },
   "info": { "title": "XAUUSD control plane", "description": "", "version": "1", "contact": {} },
@@ -1638,6 +1691,179 @@
         "type": "object",
         "properties": {
           "items": { "type": "array", "items": { "$ref": "#/components/schemas/EvaluationDto" } },
+          "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "ToolCallDto": {
+        "type": "object",
+        "properties": {
+          "tool": { "type": "string" },
+          "accepted": { "type": "boolean" },
+          "latencyMs": { "type": "integer" }
+        },
+        "required": ["tool", "accepted", "latencyMs"]
+      },
+      "DecisionRunDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["SUCCEEDED", "FAILED", "SKIPPED"],
+            "description": "SKIPPED: no model asked"
+          },
+          "errorCode": { "type": "string", "nullable": true },
+          "provider": { "type": "string", "nullable": true },
+          "model": { "type": "string", "nullable": true },
+          "promptVersion": { "type": "string", "nullable": true },
+          "inputTokens": { "type": "integer" },
+          "outputTokens": { "type": "integer" },
+          "latencyMs": { "type": "integer", "nullable": true },
+          "toolCalls": { "type": "array", "items": { "$ref": "#/components/schemas/ToolCallDto" } }
+        },
+        "required": [
+          "status",
+          "errorCode",
+          "provider",
+          "model",
+          "promptVersion",
+          "inputTokens",
+          "outputTokens",
+          "latencyMs",
+          "toolCalls"
+        ]
+      },
+      "DecisionDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "asOf": { "type": "string", "format": "date-time" },
+          "barCloseAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Close of the M5 bar judged"
+          },
+          "source": { "type": "string", "enum": ["SIMULATED"] },
+          "decision": {
+            "type": "object",
+            "description": "Model output. Read-only selection; carries no price, size or order instruction.",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "action",
+              "snapshotId",
+              "candidateId",
+              "evidenceIds",
+              "reasonCode",
+              "summary"
+            ],
+            "properties": {
+              "schemaVersion": { "type": "string", "const": "1.0" },
+              "action": { "type": "string", "enum": ["SELECT", "WAIT"] },
+              "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "candidateId": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 128 },
+                  { "type": "null" }
+                ]
+              },
+              "evidenceIds": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "uniqueItems": true
+              },
+              "reasonCode": {
+                "type": "string",
+                "enum": ["SETUP_ELIGIBLE", "NO_SETUP", "CONFLICT", "DATA_UNAVAILABLE", "NEWS_RISK"]
+              },
+              "summary": { "type": "string", "maxLength": 1000 }
+            }
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "description": "Deterministic strategy proposal. The model may select but never alter it.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "schemaVersion",
+                  "candidateId",
+                  "snapshotId",
+                  "strategyId",
+                  "strategyVersion",
+                  "symbol",
+                  "side",
+                  "entryType",
+                  "entryMin",
+                  "entryMax",
+                  "stopLoss",
+                  "takeProfit",
+                  "expiresAt",
+                  "evidenceIds",
+                  "invalidationCode",
+                  "regime"
+                ],
+                "properties": {
+                  "schemaVersion": { "type": "string", "const": "1.0" },
+                  "candidateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "strategyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "strategyVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+                  "symbol": {
+                    "type": "string",
+                    "enum": ["XAUUSD"],
+                    "description": "Canonical instrument allowlist"
+                  },
+                  "side": { "type": "string", "enum": ["BUY", "SELL"] },
+                  "entryType": { "type": "string", "enum": ["MARKET"] },
+                  "entryMin": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "entryMax": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "stopLoss": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "takeProfit": {
+                    "type": "string",
+                    "pattern": "^(0\\.\\d{0,9}[1-9]\\d{0,9}|[1-9]\\d{0,13}(\\.\\d{1,10})?)$",
+                    "description": "Positive decimal string; never a binary float"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                    "description": "UTC instant, RFC 3339 with Z suffix"
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "invalidationCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "regime": { "type": "string", "enum": ["TREND", "RANGE", "UNKNOWN"] }
+                }
+              },
+              { "type": "null" }
+            ],
+            "description": "The proposal selected"
+          },
+          "run": { "$ref": "#/components/schemas/DecisionRunDto" }
+        },
+        "required": ["id", "asOf", "barCloseAt", "source", "decision", "candidate", "run"]
+      },
+      "DecisionPageDto": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/DecisionDto" } },
           "nextCursor": { "type": "string", "format": "uuid", "nullable": true }
         },
         "required": ["items", "nextCursor"]

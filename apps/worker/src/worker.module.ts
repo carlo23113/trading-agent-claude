@@ -8,7 +8,14 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { AppConfig } from '@xau/config';
-import { CalendarStore, createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
+import {
+  CalendarStore,
+  createPrisma,
+  DecisionStore,
+  MarketStore,
+  StrategyStore,
+  type Feed,
+} from '@xau/db';
 import {
   SimulatedCalendar,
   simulatedCalendarIds,
@@ -16,12 +23,16 @@ import {
 } from '@xau/trading-domain';
 import { Analyst, HttpAnalysisApi } from './analyst.js';
 import { CalendarIngestor } from './calendar-ingestor.js';
+import { Decider } from './decider.js';
 import { MarketIngestor } from './market-ingestor.js';
 import { Poller } from './poller.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-/** Polls the feed and the calendar. Nothing here can trade. */
+/** Finding out quickly matters: proposals are valid for 90 seconds. */
+const DECISION_POLL_MS = 1000;
+
+/** Polls the feed and the calendar, and records decisions. Nothing here can trade. */
 @Injectable()
 export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(MarketWorker.name);
@@ -29,7 +40,7 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
   private readonly pollers: Poller[];
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
-    const { market, analysis, calendar } = config;
+    const { market, analysis, calendar, llm } = config;
     const feed: Feed = { id: market.feedId, source: 'SIMULATED' };
     this.prisma = createPrisma(config.databaseUrl);
     const calendars = new CalendarStore(this.prisma);
@@ -37,14 +48,18 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
       (id) => new SimulatedCalendar(id, Date.now, market.simulatorSeed),
     );
     const news = new CalendarIngestor({ providers, store: calendars, now: Date.now });
+    const api = new HttpAnalysisApi(analysis.baseUrl, analysis.timeoutMs);
+    const decider = new Decider({
+      api,
+      store: new DecisionStore(this.prisma, feed.id),
+      limits: llm.limits,
+      now: Date.now,
+      onError: (message) => this.logger.warn(`Decision failed: ${message}`),
+    });
     const ingestor = new MarketIngestor({
       source: new SimulatedMarketSource({ now: Date.now, seed: market.simulatorSeed }),
       store: new MarketStore(this.prisma, feed),
-      analyst: new Analyst(
-        new HttpAnalysisApi(analysis.baseUrl, analysis.timeoutMs),
-        new StrategyStore(this.prisma),
-        analysis.enabledStrategies,
-      ),
+      analyst: new Analyst(api, new StrategyStore(this.prisma), analysis.enabledStrategies),
       calendar: {
         store: calendars,
         required: providers.map((p) => p.id),
@@ -57,10 +72,11 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
       quoteRetentionHours: market.quoteRetentionHours,
       now: Date.now,
     });
-    // Separate loops, so a slow calendar cannot age the price feed.
+    // Separate loops, so a slow calendar or model cannot age the price feed.
     this.pollers = [
       new Poller('Economic calendar', () => news.tick(), calendar.pollMs, this.logger),
       new Poller('Market ingestion', () => ingestor.tick(), market.quotePollMs, this.logger),
+      new Poller('Decisions', () => decider.tick(), DECISION_POLL_MS, this.logger),
     ];
   }
 

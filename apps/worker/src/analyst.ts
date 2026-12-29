@@ -2,9 +2,12 @@ import {
   parseContract,
   type AnalysisRequest,
   type AnalysisResult,
+  type DecisionRequest,
+  type DecisionRun,
   type StrategyDefinition,
 } from '@xau/contracts';
 import type { StrategyStore } from '@xau/db';
+import type { DecisionApi } from './decider.js';
 
 /** The analysis service, which only calculates. Its answers are checked, never trusted. */
 export interface AnalysisApi {
@@ -12,7 +15,10 @@ export interface AnalysisApi {
   analyze(request: AnalysisRequest): Promise<AnalysisResult>;
 }
 
-export class HttpAnalysisApi implements AnalysisApi {
+/** Allowed on top of the model's own limit, which the service enforces itself. */
+const DECISION_OVERHEAD_MS = 2000;
+
+export class HttpAnalysisApi implements AnalysisApi, DecisionApi {
   constructor(
     private readonly baseUrl: string,
     private readonly timeoutMs: number,
@@ -26,10 +32,18 @@ export class HttpAnalysisApi implements AnalysisApi {
   async analyze(request: AnalysisRequest): Promise<AnalysisResult> {
     return parseContract('AnalysisResult', await this.call('analyze', request));
   }
+  async decide(request: DecisionRequest): Promise<DecisionRun> {
+    const timeoutMs = request.limits.timeoutMs + DECISION_OVERHEAD_MS;
+    return parseContract('DecisionRun', await this.call('decide', request, timeoutMs));
+  }
 
-  private async call(path: string, body?: AnalysisRequest): Promise<unknown> {
+  private async call(
+    path: string,
+    body?: AnalysisRequest | DecisionRequest,
+    timeoutMs = this.timeoutMs,
+  ): Promise<unknown> {
     const response = await fetch(new URL(`/internal/v1/${path}`, this.baseUrl), {
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: 'error',
       ...(body && {
         method: 'POST',

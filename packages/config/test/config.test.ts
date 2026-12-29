@@ -87,6 +87,12 @@ describe('strictness', () => {
   it('refuses an analysis timeout that would make quotes stale', () => {
     expect(() => loadConfig(env({ ANALYSIS_TIMEOUT_MS: '2000' }))).toThrow(/ANALYSIS_TIMEOUT_MS/);
   });
+  it('requires every model limit, and accepts no provider but the fake one', () => {
+    for (const name of ['LLM_PROVIDER', 'LLM_TIMEOUT_MS', 'LLM_MAX_TOOL_CALLS', 'LLM_MAX_TOKENS'])
+      expect(() => loadConfig(env({ [name]: undefined })), name).toThrow(name);
+    expect(() => loadConfig(env({ LLM_PROVIDER: 'OPENAI' }))).toThrow(/LLM_PROVIDER/);
+    expect(() => loadConfig(env({ LLM_TIMEOUT_MS: '60000' }))).toThrow(/LLM_TIMEOUT_MS/);
+  });
   it('requires every calendar and blackout limit', () => {
     for (const name of [
       'CALENDAR_POLL_SECONDS',

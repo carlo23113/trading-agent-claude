@@ -240,6 +240,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/accounts/{id}/decisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DecisionsController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -675,6 +691,93 @@ export interface components {
     };
     EvaluationPageDto: {
       items: components['schemas']['EvaluationDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    ToolCallDto: {
+      tool: string;
+      accepted: boolean;
+      latencyMs: number;
+    };
+    DecisionRunDto: {
+      /**
+       * @description SKIPPED: no model asked
+       * @enum {string}
+       */
+      status: 'SUCCEEDED' | 'FAILED' | 'SKIPPED';
+      errorCode: string | null;
+      provider: string | null;
+      model: string | null;
+      promptVersion: string | null;
+      inputTokens: number;
+      outputTokens: number;
+      latencyMs: number | null;
+      toolCalls: components['schemas']['ToolCallDto'][];
+    };
+    DecisionDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      asOf: string;
+      /**
+       * Format: date-time
+       * @description Close of the M5 bar judged
+       */
+      barCloseAt: string;
+      /** @enum {string} */
+      source: 'SIMULATED';
+      /** @description Model output. Read-only selection; carries no price, size or order instruction. */
+      decision: {
+        /** @constant */
+        schemaVersion: '1.0';
+        /** @enum {string} */
+        action: 'SELECT' | 'WAIT';
+        snapshotId: string;
+        candidateId: string | null;
+        evidenceIds: string[];
+        /** @enum {string} */
+        reasonCode: 'SETUP_ELIGIBLE' | 'NO_SETUP' | 'CONFLICT' | 'DATA_UNAVAILABLE' | 'NEWS_RISK';
+        summary: string;
+      };
+      /** @description The proposal selected */
+      candidate: {
+        /** @constant */
+        schemaVersion: '1.0';
+        candidateId: string;
+        snapshotId: string;
+        strategyId: string;
+        strategyVersion: string;
+        /**
+         * @description Canonical instrument allowlist
+         * @enum {string}
+         */
+        symbol: 'XAUUSD';
+        /** @enum {string} */
+        side: 'BUY' | 'SELL';
+        /** @enum {string} */
+        entryType: 'MARKET';
+        /** @description Positive decimal string; never a binary float */
+        entryMin: string;
+        /** @description Positive decimal string; never a binary float */
+        entryMax: string;
+        /** @description Positive decimal string; never a binary float */
+        stopLoss: string;
+        /** @description Positive decimal string; never a binary float */
+        takeProfit: string;
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        expiresAt: string;
+        evidenceIds: string[];
+        invalidationCode: string;
+        /** @enum {string} */
+        regime: 'TREND' | 'RANGE' | 'UNKNOWN';
+      } | null;
+      run: components['schemas']['DecisionRunDto'];
+    };
+    DecisionPageDto: {
+      items: components['schemas']['DecisionDto'][];
       /** Format: uuid */
       nextCursor: string | null;
     };
@@ -1241,6 +1344,55 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EvaluationDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  DecisionsController_list: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+        action?: 'SELECT' | 'WAIT';
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DecisionPageDto'];
         };
       };
       401: {

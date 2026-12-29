@@ -34,4 +34,5 @@ def test_no_route_can_change_anything() -> None:
         "/health": {"get"},
         "/internal/v1/strategies": {"get"},
         "/internal/v1/analyze": {"post"},
+        "/internal/v1/decide": {"post"},
     }

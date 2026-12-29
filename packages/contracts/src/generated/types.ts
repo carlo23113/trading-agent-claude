@@ -238,6 +238,66 @@ export interface Decision {
   summary: string;
 }
 /**
+ * Everything a model may see, frozen. The analysis service fetches nothing itself.
+ */
+export interface DecisionRequest {
+  schemaVersion: '1.0';
+  runId: string;
+  snapshot: MarketSnapshot;
+  macro: MacroSnapshot;
+  /**
+   * Only evaluations with candidates that are still valid
+   *
+   * @maxItems 20
+   */
+  evaluations: StrategyEvaluation[];
+  limits: {
+    timeoutMs: number;
+    maxToolCalls: number;
+    maxTokens: number;
+  };
+}
+/**
+ * One model run and its validated decision. Any failure is a WAIT with an error code.
+ */
+export interface DecisionRun {
+  schemaVersion: '1.0';
+  runId: string;
+  snapshotId: string;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  promptHash: string;
+  errorCode:
+    | 'TIMEOUT'
+    | 'REFUSAL'
+    | 'INVALID_OUTPUT'
+    | 'WRONG_SNAPSHOT'
+    | 'UNKNOWN_CANDIDATE'
+    | 'INVALID_EVIDENCE'
+    | 'FORBIDDEN_TOOL'
+    | 'INVALID_TOOL_ARGUMENTS'
+    | 'TOO_MANY_TOOL_CALLS'
+    | 'TOKEN_LIMIT'
+    | 'PROVIDER_ERROR'
+    | null;
+  decision: Decision;
+  /**
+   * @maxItems 50
+   */
+  toolCalls: {
+    ordinal: number;
+    tool: string;
+    accepted: boolean;
+    argsHash: string;
+    resultHash: string | null;
+    latencyMs: number;
+  }[];
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs: number;
+}
+/**
  * One observed version of a scheduled release from one provider.
  */
 export interface EconomicEvent {
