@@ -1,3 +1,4 @@
+export * from './calendar-store.js';
 export * from './client.js';
 export * from './market-store.js';
 export { StrategyStore, type RequestedStrategy, type StoredEvaluation } from './strategy-store.js';

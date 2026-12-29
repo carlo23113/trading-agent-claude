@@ -1,0 +1,329 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://xau.local/schemas/v1/MacroSnapshot.schema.json",
+  "title": "MacroSnapshot",
+  "description": "Calendar facts and the entry blackout at one instant. No model can override it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "asOf",
+    "riskFlag",
+    "reasons",
+    "blockedUntil",
+    "nextBlackoutAt",
+    "sources",
+    "events",
+    "unknown",
+    "contentHash",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "asOf": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "UTC instant, RFC 3339 with Z suffix"
+    },
+    "riskFlag": {
+      "type": "string",
+      "enum": ["NORMAL", "ELEVATED", "BLOCKED"],
+      "description": "BLOCKED refuses new entries. ELEVATED: a blackout starts soon"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "blockedUntil": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+          "description": "UTC instant, RFC 3339 with Z suffix"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Known end of the block; null when it depends on something else"
+    },
+    "nextBlackoutAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+          "description": "UTC instant, RFC 3339 with Z suffix"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider", "healthy", "lastSuccessAt", "coverageFrom", "coverageTo"],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "healthy": {
+            "type": "boolean"
+          },
+          "lastSuccessAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverageFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverageTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidenceId",
+          "type",
+          "period",
+          "currency",
+          "impact",
+          "status",
+          "scheduledAt",
+          "releasedAt",
+          "forecast",
+          "forecastObservedBeforeRelease",
+          "previous",
+          "actual",
+          "units",
+          "surprise",
+          "standardizedSurprise",
+          "observedAt",
+          "conflicts"
+        ],
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CPI",
+              "PPI",
+              "EMPLOYMENT",
+              "PCE",
+              "GDP",
+              "FOMC_DECISION",
+              "FOMC_PRESS_CONFERENCE"
+            ]
+          },
+          "period": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "impact": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["SCHEDULED", "RELEASED", "REVISED", "DELAYED", "CANCELLED", "UNKNOWN"],
+            "description": "UNKNOWN: the provider stopped listing it"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+            "description": "UTC instant, RFC 3339 with Z suffix"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+                "description": "UTC instant, RFC 3339 with Z suffix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                "description": "Signed decimal string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As last observed before the release"
+          },
+          "forecastObservedBeforeRelease": {
+            "type": "boolean"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                "description": "Signed decimal string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                "description": "Signed decimal string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["PERCENT", "THOUSANDS"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "surprise": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                "description": "Signed decimal string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Actual minus forecast. Says nothing about which way gold moves"
+          },
+          "standardizedSurprise": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d{1,14}(\\.\\d{1,10})?$",
+                "description": "Signed decimal string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+            "description": "UTC instant, RFC 3339 with Z suffix"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "maxItems": 100
+    },
+    "unknown": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+      "description": "Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+    }
+  }
+}

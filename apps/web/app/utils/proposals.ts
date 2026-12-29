@@ -1,4 +1,5 @@
 import type { Api } from '@xau/contracts';
+import { isNewsReason, newsReason } from './calendar';
 
 type Schemas = Api.components['schemas'];
 export type Evaluation = Schemas['EvaluationDto'];
@@ -42,6 +43,7 @@ const EVIDENCE: Record<Evidence['kind'], string> = {
 export const outcomeLabel = (outcome: Contract['outcome']): string => OUTCOMES[outcome];
 export const evidenceLabel = (kind: Evidence['kind']): string => EVIDENCE[kind];
 export function reasonLabel(code: string): string {
+  if (isNewsReason(code)) return newsReason(code);
   const [name, detail] = code.split(':');
   return name === 'WARMING_UP' ? `Not enough history for ${detail}.` : (REASONS[code] ?? code);
 }

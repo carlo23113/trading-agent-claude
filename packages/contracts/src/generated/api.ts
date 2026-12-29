@@ -160,6 +160,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/calendar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['CalendarController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/calendar/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['CalendarController_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/strategies': {
     parameters: {
       query?: never;
@@ -502,6 +534,58 @@ export interface components {
          */
         source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
       } | null;
+    };
+    CalendarEntryDto: {
+      /** @description Every version this provider gave, oldest first */
+      versions: {
+        /** @constant */
+        schemaVersion: '1.0';
+        provider: string;
+        providerEventId: string;
+        /** @enum {string} */
+        type:
+          'CPI' | 'PPI' | 'EMPLOYMENT' | 'PCE' | 'GDP' | 'FOMC_DECISION' | 'FOMC_PRESS_CONFERENCE';
+        /** @description Reference period, e.g. 2026-11 */
+        period: string;
+        currency: string;
+        /** @enum {string} */
+        impact: 'LOW' | 'MEDIUM' | 'HIGH';
+        /**
+         * Format: date-time
+         * @description UTC instant, RFC 3339 with Z suffix
+         */
+        scheduledAt: string;
+        /** @description IANA zone the provider schedules in */
+        sourceTimezone: string;
+        /**
+         * @description UNKNOWN: the provider stopped listing it
+         * @enum {string}
+         */
+        status: 'SCHEDULED' | 'RELEASED' | 'REVISED' | 'DELAYED' | 'CANCELLED' | 'UNKNOWN';
+        forecast: string | null;
+        previous: string | null;
+        actual: string | null;
+        units: ('PERCENT' | 'THOUSANDS') | null;
+        releasedAt: string | null;
+        /**
+         * Format: date-time
+         * @description When this version was first received
+         */
+        observedAt: string;
+        revision: number;
+        sourceUrl: string | null;
+        payloadHash: string;
+        /**
+         * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+         * @enum {string}
+         */
+        source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+      }[];
+    };
+    CalendarDto: {
+      /** @enum {string} */
+      source: 'SIMULATED';
+      items: components['schemas']['CalendarEntryDto'][];
     };
     StrategyDto: {
       strategyId: string;
@@ -915,6 +999,145 @@ export interface operations {
         };
       };
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  CalendarController_list: {
+    parameters: {
+      query: {
+        to: string;
+        from: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CalendarDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  CalendarController_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            schemaVersion: '1.0';
+            id: string;
+            /**
+             * Format: date-time
+             * @description UTC instant, RFC 3339 with Z suffix
+             */
+            asOf: string;
+            /**
+             * @description BLOCKED refuses new entries. ELEVATED: a blackout starts soon
+             * @enum {string}
+             */
+            riskFlag: 'NORMAL' | 'ELEVATED' | 'BLOCKED';
+            reasons: string[];
+            /** @description Known end of the block; null when it depends on something else */
+            blockedUntil: string | null;
+            nextBlackoutAt: string | null;
+            sources: {
+              provider: string;
+              healthy: boolean;
+              lastSuccessAt: string | null;
+              coverageFrom: string | null;
+              coverageTo: string | null;
+            }[];
+            events: {
+              evidenceId: string;
+              /** @enum {string} */
+              type:
+                | 'CPI'
+                | 'PPI'
+                | 'EMPLOYMENT'
+                | 'PCE'
+                | 'GDP'
+                | 'FOMC_DECISION'
+                | 'FOMC_PRESS_CONFERENCE';
+              period: string;
+              currency: string;
+              /** @enum {string} */
+              impact: 'LOW' | 'MEDIUM' | 'HIGH';
+              /**
+               * @description UNKNOWN: the provider stopped listing it
+               * @enum {string}
+               */
+              status: 'SCHEDULED' | 'RELEASED' | 'REVISED' | 'DELAYED' | 'CANCELLED' | 'UNKNOWN';
+              /**
+               * Format: date-time
+               * @description UTC instant, RFC 3339 with Z suffix
+               */
+              scheduledAt: string;
+              releasedAt: string | null;
+              /** @description As last observed before the release */
+              forecast: string | null;
+              forecastObservedBeforeRelease: boolean;
+              previous: string | null;
+              actual: string | null;
+              units: ('PERCENT' | 'THOUSANDS') | null;
+              /** @description Actual minus forecast. Says nothing about which way gold moves */
+              surprise: string | null;
+              standardizedSurprise: string | null;
+              /**
+               * Format: date-time
+               * @description UTC instant, RFC 3339 with Z suffix
+               */
+              observedAt: string;
+              conflicts: string[];
+            }[];
+            unknown: string[];
+            contentHash: string;
+            /**
+             * @description Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+             * @enum {string}
+             */
+            source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+          };
+        };
+      };
+      401: {
         headers: {
           [name: string]: unknown;
         };

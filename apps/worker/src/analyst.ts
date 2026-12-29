@@ -74,6 +74,8 @@ export function answerIssue(request: AnalysisRequest, result: AnalysisResult): s
       return `${asked.strategyId} was answered as if its switch were different`;
     if (got.outcome === 'CANDIDATE' && request.dataStatus !== 'FRESH')
       return `${asked.strategyId} proposed a trade on data that is not fresh`;
+    if (got.outcome === 'CANDIDATE' && request.entryBlocks.length > 0)
+      return `${asked.strategyId} proposed a trade while entries are blocked`;
   }
   return null;
 }

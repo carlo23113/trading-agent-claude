@@ -10,6 +10,7 @@
     "snapshotId",
     "asOf",
     "dataStatus",
+    "entryBlocks",
     "instrument",
     "quote",
     "bars",
@@ -35,6 +36,16 @@
       "type": "string",
       "enum": ["FRESH", "NOT_FRESH"],
       "description": "Only FRESH data may produce candidates"
+    },
+    "entryBlocks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true,
+      "description": "Why new entries are blocked, e.g. a news blackout. Any entry here means no candidates"
     },
     "instrument": {
       "$ref": "Instrument.schema.json"

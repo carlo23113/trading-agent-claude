@@ -16,6 +16,7 @@ describe('fixtures satisfy their contracts', () => {
     ['AccountSnapshot', 'account-simulated'],
     ['AccountSnapshot', 'account-real'],
     ['MarketSnapshot', 'market-snapshot'],
+    ['MacroSnapshot', 'macro-snapshot'],
     ['Candidate', 'candidate'],
     ['Decision', 'decision'],
     ['ApprovedIntent', 'intent-open'],
@@ -41,6 +42,27 @@ describe('rejections', () => {
     ['high below close', 'Bar', bar({ high: '3995.00' })],
     ['available before close', 'Bar', bar({ availableAt: '2026-12-01T13:54:00Z' })],
     ['look-ahead bar', 'MarketSnapshot', make('market-snapshot', { asOf: '2026-12-01T14:00:00Z' })],
+    ['BLOCKED without a reason', 'MacroSnapshot', make('macro-snapshot', { riskFlag: 'BLOCKED' })],
+    [
+      'clear while a source is unhealthy',
+      'MacroSnapshot',
+      make('macro-snapshot', {
+        sources: [
+          {
+            provider: 'a',
+            healthy: false,
+            lastSuccessAt: null,
+            coverageFrom: null,
+            coverageTo: null,
+          },
+        ],
+      }),
+    ],
+    [
+      'calendar look-ahead',
+      'MacroSnapshot',
+      make('macro-snapshot', { asOf: '2026-12-01T14:00:00Z' }),
+    ],
     ['BUY stop above entry', 'Candidate', make('candidate', { stopLoss: '4010.00' })],
     ['SELL with BUY geometry', 'Candidate', make('candidate', { side: 'SELL' })],
     ['SELECT without candidate', 'Decision', make('decision', { candidateId: null })],

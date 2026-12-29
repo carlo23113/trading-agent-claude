@@ -1,5 +1,6 @@
 import { createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
-import { testDatabaseUrl } from '@xau/db/testing';
+import { testDatabaseUrl, testEnv } from '@xau/db/testing';
+import { loadConfig } from '@xau/config';
 import {
   barOpen,
   DAY,
@@ -24,6 +25,23 @@ const feed: Feed = { id: 'simulator-1', source: 'SIMULATED' };
 const store = new MarketStore(prisma, feed);
 const START = Date.parse('2026-12-02T14:05:01Z');
 const analyst = new Analyst(new HttpAnalysisApi(ANALYSIS_URL, 5000), new StrategyStore(prisma), []);
+// A healthy, empty calendar. The calendar itself is tested in strategies.test.ts.
+const calendar = {
+  required: ['quiet'],
+  limits: loadConfig(testEnv('xauusd_worker_test')).calendar.limits,
+  store: {
+    versions: async () => [],
+    sources: async () => [
+      {
+        provider: 'quiet',
+        trackedSince: iso(now - DAY),
+        lastSuccessAt: iso(now),
+        coverageFrom: iso(now - 2 * DAY),
+        coverageTo: iso(now + 2 * DAY),
+      },
+    ],
+  },
+};
 let now: number;
 // Shared so its deterministic history is generated once; faults are reset before each test.
 const source = new SimulatedMarketSource({ now: () => now });
@@ -33,6 +51,7 @@ const ingestor = (over: Partial<ConstructorParameters<typeof MarketIngestor>[0]>
     source,
     store,
     analyst,
+    calendar,
     feed,
     brokerAliases: ['XAUUSD.sim'],
     limits: { maxQuoteAgeMs: 3000, barGraceMs: 30_000, maxClockSkewMs: 1000 },
@@ -72,7 +91,7 @@ describe('normal operation', () => {
         WINDOW[tf],
       );
     const { snapshot } = (await store.latestSnapshot())!;
-    expect(snapshot.missingFields).toEqual(['macro']);
+    expect(snapshot.missingFields).toEqual([]);
     expect(snapshot.asOf).toBe('2026-12-02T14:05:01.000Z');
     expect(await prisma.bar.count({ where: { availableAt: { gt: new Date(now) } } })).toBe(0);
   });
@@ -91,7 +110,7 @@ describe('normal operation', () => {
       },
     });
     await ingestor({ source: slow }).tick();
-    expect((await store.latestSnapshot())!.snapshot.status).toBe('INCOMPLETE');
+    expect((await store.latestSnapshot())!.snapshot.status).toBe('FRESH');
   });
   it('adds nothing when repeated, even by a second worker', async () => {
     await ingestor().tick();
@@ -134,7 +153,7 @@ describe('faults', () => {
     source.faults = {};
     now += 5 * MINUTE;
     await worker.tick();
-    expect((await store.latestSnapshot())!.snapshot.missingFields).toEqual(['macro']);
+    expect((await store.latestSnapshot())!.snapshot.missingFields).toEqual([]);
   });
   it('waits for a late bar, then records a STALE snapshot without it', async () => {
     const worker = ingestor();

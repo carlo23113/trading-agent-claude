@@ -3,11 +3,13 @@ import {
   type AnalysisRequest,
   type Bar,
   type Instrument,
+  type MacroSnapshot,
   type MarketSnapshot,
   type Quote,
   type StrategyEvaluation,
 } from '@xau/contracts';
 import {
+  entryBlocks,
   NO_FEATURES,
   sameTerms,
   windowText,
@@ -198,13 +200,32 @@ export class MarketStore {
    */
   async saveSnapshot(input: {
     snapshot: MarketSnapshot;
+    macro: MacroSnapshot;
     triggerCloseAt: number;
     specId: string;
     health: Pick<MarketHealth, 'status' | 'reasons'>;
     evaluations: readonly StrategyEvaluation[];
   }): Promise<boolean> {
-    const { snapshot, health } = input;
+    const { snapshot, macro, health } = input;
     return this.prisma.$transaction(async (tx) => {
+      const taken = await tx.marketSnapshot.count({
+        where: {
+          feedId: this.feed.id,
+          symbol: snapshot.symbol,
+          triggerCloseAt: new Date(input.triggerCloseAt),
+        },
+      });
+      if (taken > 0) return false;
+      await tx.macroSnapshot.create({
+        data: {
+          id: macro.id,
+          asOf: new Date(macro.asOf),
+          riskFlag: macro.riskFlag,
+          blockedUntil: macro.blockedUntil && new Date(macro.blockedUntil),
+          document: macro as unknown as Prisma.InputJsonObject,
+          contentHash: macro.contentHash,
+        },
+      });
       const { count } = await tx.marketSnapshot.createMany({
         data: {
           id: snapshot.id,
@@ -214,6 +235,7 @@ export class MarketStore {
           triggerCloseAt: new Date(input.triggerCloseAt),
           specId: input.specId,
           quoteId: snapshot.quoteId,
+          macroId: macro.id,
           health: { status: health.status, reasons: health.reasons },
           featureVersion: snapshot.featureVersion,
           status: snapshot.status,
@@ -245,7 +267,12 @@ export class MarketStore {
   }> {
     const row = await this.prisma.marketSnapshot.findFirstOrThrow({
       where: { id, feedId: this.feed.id },
-      include: { spec: true, quote: true, evaluations: { include: evaluationInclude } },
+      include: {
+        spec: true,
+        quote: true,
+        macro: true,
+        evaluations: { include: evaluationInclude },
+      },
     });
     const snapshot = parseContract('MarketSnapshot', row.document);
     const instrument = parseContract('Instrument', row.spec.spec);
@@ -267,6 +294,9 @@ export class MarketStore {
         snapshotId: id,
         asOf: snapshot.asOf,
         dataStatus: status === 'FRESH' ? 'FRESH' : 'NOT_FRESH',
+        entryBlocks: row.macro
+          ? entryBlocks(parseContract('MacroSnapshot', row.macro.document))
+          : [],
         instrument,
         quote: this.toQuote(row.quote, instrument.digits),
         bars,

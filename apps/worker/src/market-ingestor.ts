@@ -1,19 +1,23 @@
 import { parseContract, type AnalysisRequest, type Bar, type Quote } from '@xau/contracts';
-import type { Feed, MarketStore, StoredInstrument } from '@xau/db';
+import type { CalendarStore, Feed, MarketStore, StoredInstrument } from '@xau/db';
 import {
+  assessMacro,
   assessMarket,
   buildSnapshot,
   DAY,
   DURATION,
+  entryBlocks,
   findMissing,
   HISTORY_DAYS,
   HOUR,
   instrumentRefusals,
+  isSettled,
   iso,
   recentExpectedOpens,
   TIMEFRAMES,
   WINDOW,
   type HealthLimits,
+  type MacroLimits,
   type MarketDataSource,
   type Timeframe,
 } from '@xau/trading-domain';
@@ -21,6 +25,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Analyst } from './analyst.js';
 
 const SYMBOL = 'XAUUSD';
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const SPEC_REFRESH = HOUR;
 /** Closed bars re-read after every M5 close, to notice corrections. */
 const RECHECK = 3;
@@ -29,6 +34,12 @@ export interface IngestorOptions {
   source: MarketDataSource;
   store: MarketStore;
   analyst: Pick<Analyst, 'analyze'>;
+  /** Every required provider must be healthy and agree, or new entries are blocked. */
+  calendar: {
+    store: Pick<CalendarStore, 'sources' | 'versions'>;
+    required: readonly string[];
+    limits: MacroLimits;
+  };
   /** Told about each failed analysis, which is retried and never stops ingestion. */
   onAnalysisError?: (message: string) => void;
   feed: Feed;
@@ -136,12 +147,24 @@ export class MarketIngestor {
     }
     const missing = findMissing((tf) => present[tf], asOf);
     const health = assessMarket({ now: asOf, quote, feedFailing: false, missing, limits });
+    const { calendar } = this.options;
+    const macro = assessMacro({
+      id: randomUUID(),
+      asOf,
+      required: calendar.required,
+      sources: await calendar.store.sources(calendar.required),
+      events: await calendar.store.versions(calendar.required, asOf),
+      settled: isSettled(bars.M5, quote, health, calendar.limits),
+      limits: calendar.limits,
+      sha256,
+    });
     const id = randomUUID();
     const analysis = await this.analyze({
       schemaVersion: '1.0',
       snapshotId: id,
       asOf: iso(asOf),
       dataStatus: health.status === 'FRESH' ? 'FRESH' : 'NOT_FRESH',
+      entryBlocks: entryBlocks(macro),
       instrument: instrument.spec,
       quote,
       bars: TIMEFRAMES.flatMap((tf) => bars[tf]),
@@ -156,10 +179,12 @@ export class MarketIngestor {
       bars,
       health,
       analysis,
-      sha256: (text) => createHash('sha256').update(text).digest('hex'),
+      macro,
+      sha256,
     });
     await store.saveSnapshot({
       snapshot,
+      macro,
       triggerCloseAt: trigger,
       specId: instrument.id,
       health,

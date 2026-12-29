@@ -3,6 +3,7 @@ import { formatAge } from '~/utils/market';
 
 const { data: readiness, refresh, status: loading } = await useReadiness();
 const { latest, loaded } = useMarket();
+const { news, newsLoaded } = useNews();
 const unavailable = ['Account equity', 'Open risk', 'Daily drawdown'];
 </script>
 
@@ -27,6 +28,7 @@ const unavailable = ['Account equity', 'Open risk', 'Daily drawdown'];
         </div>
       </dl>
       <MarketHealth v-if="loaded" :health="latest?.health ?? null" class="mt-3" />
+      <NewsState v-if="newsLoaded" :news="news" zone="Asia/Manila" :now="Date.now()" class="mt-2" />
     </section>
 
     <section class="rounded border border-line bg-panel p-5" aria-labelledby="services">

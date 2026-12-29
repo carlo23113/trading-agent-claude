@@ -10,6 +10,7 @@ import {
   isBarExpected,
   barOpen,
   DURATION,
+  recentExpectedOpens,
   TIMEFRAMES,
   type MarketHealth,
   type MarketStatus,
@@ -74,6 +75,19 @@ export class MarketService {
       quote,
       snapshot: snapshot?.snapshot ?? null,
     };
+  }
+
+  /** The newest quote and enough M5 bars to tell whether the market has settled. */
+  async recent(now: number): Promise<{ quote: Quote | null; m5: Bar[] }> {
+    const stored = await this.store.latestInstrument();
+    if (!stored) return { quote: null, m5: [] };
+    const { digits } = stored.spec;
+    const from = recentExpectedOpens('M5', now, 60)[0]!;
+    const [quote, m5] = await Promise.all([
+      this.store.latestQuote(digits),
+      this.store.loadBars('M5', from, now, digits),
+    ]);
+    return { quote, m5 };
   }
 
   async bars(tf: Timeframe, from: number, to: number): Promise<{ bars: Bar[]; missing: number[] }> {

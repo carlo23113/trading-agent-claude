@@ -10,6 +10,7 @@ const request = (over: object = {}, enabled = true) =>
     snapshotId: 'a',
     asOf,
     dataStatus: 'FRESH',
+    entryBlocks: [],
     strategies: [{ ...id, enabled }],
     ...over,
   }) as unknown as AnalysisRequest;
@@ -42,6 +43,12 @@ it.each<[string, AnalysisRequest, AnalysisResult, RegExp]>([
   ['an unrequested strategy', request(), result({}, evaluation(), evaluation()), /exactly/],
   ['another version', request(), result({}, evaluation({ strategyVersion: '2.0.0' })), /exactly/],
   ['a proposal from a disabled strategy', request({}, false), result(), /switch/],
+  [
+    'a proposal during a blackout',
+    request({ entryBlocks: ['NEWS_BLACKOUT'] }),
+    result(),
+    /blocked/,
+  ],
   ['a proposal on stale data', request({ dataStatus: 'NOT_FRESH' }), result(), /not fresh/],
 ])('refuses %s', (_label, asked, answer, message) => {
   expect(answerIssue(asked, answer)).toMatch(message);

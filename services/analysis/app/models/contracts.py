@@ -291,6 +291,77 @@ class Decision(BaseModel):
     summary: Annotated[str, Field(max_length=1000)]
 
 
+class EconomicEvent(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    provider: Annotated[str, Field(max_length=128, min_length=1)]
+    providerEventId: Annotated[str, Field(max_length=128, min_length=1)]
+    type: Literal[
+        "CPI",
+        "PPI",
+        "EMPLOYMENT",
+        "PCE",
+        "GDP",
+        "FOMC_DECISION",
+        "FOMC_PRESS_CONFERENCE",
+    ]
+    period: Annotated[
+        str,
+        Field(description="Reference period, e.g. 2026-11", max_length=128, min_length=1),
+    ]
+    currency: Annotated[str, Field(pattern="^[A-Z]{3}$")]
+    impact: Literal["LOW", "MEDIUM", "HIGH"]
+    scheduledAt: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    sourceTimezone: Annotated[
+        str,
+        Field(
+            description="IANA zone the provider schedules in",
+            max_length=128,
+            min_length=1,
+        ),
+    ]
+    status: Annotated[
+        Literal["SCHEDULED", "RELEASED", "REVISED", "DELAYED", "CANCELLED", "UNKNOWN"],
+        Field(description="UNKNOWN: the provider stopped listing it"),
+    ]
+    forecast: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    previous: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    actual: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    units: Literal["PERCENT", "THOUSANDS"] | None
+    releasedAt: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+    observedAt: Annotated[
+        str,
+        Field(
+            description="When this version was first received",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    revision: Annotated[int, Field(ge=0)]
+    sourceUrl: Annotated[str, StringConstraints(max_length=500)] | None
+    payloadHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+    source: Annotated[
+        Literal["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+        Field(
+            description="Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+        ),
+    ]
+
+
 class Evidence(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -408,6 +479,143 @@ class Instrument(BaseModel):
             pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
         ),
     ]
+    source: Annotated[
+        Literal["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
+        Field(
+            description="Origin of the data. LIVE_BROKER exists only so it can be recognised and refused."
+        ),
+    ]
+
+
+class Source(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    provider: Annotated[str, Field(max_length=128, min_length=1)]
+    healthy: bool
+    lastSuccessAt: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+    coverageFrom: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+    coverageTo: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+
+
+class Event(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    evidenceId: Annotated[str, Field(max_length=128, min_length=1)]
+    type: Literal[
+        "CPI",
+        "PPI",
+        "EMPLOYMENT",
+        "PCE",
+        "GDP",
+        "FOMC_DECISION",
+        "FOMC_PRESS_CONFERENCE",
+    ]
+    period: Annotated[str, Field(max_length=128, min_length=1)]
+    currency: Annotated[str, Field(pattern="^[A-Z]{3}$")]
+    impact: Literal["LOW", "MEDIUM", "HIGH"]
+    status: Annotated[
+        Literal["SCHEDULED", "RELEASED", "REVISED", "DELAYED", "CANCELLED", "UNKNOWN"],
+        Field(description="UNKNOWN: the provider stopped listing it"),
+    ]
+    scheduledAt: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    releasedAt: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+    forecast: Annotated[
+        Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None,
+        Field(description="As last observed before the release"),
+    ]
+    forecastObservedBeforeRelease: bool
+    previous: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    actual: Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    units: Literal["PERCENT", "THOUSANDS"] | None
+    surprise: Annotated[
+        Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None,
+        Field(description="Actual minus forecast. Says nothing about which way gold moves"),
+    ]
+    standardizedSurprise: (
+        Annotated[str, StringConstraints(pattern=r"^-?\d{1,14}(\.\d{1,10})?$")] | None
+    )
+    observedAt: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    conflicts: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]]
+
+
+class MacroSnapshot(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    id: Annotated[str, Field(max_length=128, min_length=1)]
+    asOf: Annotated[
+        str,
+        Field(
+            description="UTC instant, RFC 3339 with Z suffix",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+        ),
+    ]
+    riskFlag: Annotated[
+        Literal["NORMAL", "ELEVATED", "BLOCKED"],
+        Field(description="BLOCKED refuses new entries. ELEVATED: a blackout starts soon"),
+    ]
+    reasons: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]]
+    blockedUntil: Annotated[
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None,
+        Field(description="Known end of the block; null when it depends on something else"),
+    ]
+    nextBlackoutAt: (
+        Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$"),
+        ]
+        | None
+    )
+    sources: list[Source]
+    events: Annotated[list[Event], Field(max_length=100)]
+    unknown: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]]
+    contentHash: Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
     source: Annotated[
         Literal["SIMULATED", "DEMO_BROKER", "LIVE_BROKER", "UNAVAILABLE"],
         Field(
@@ -576,6 +784,12 @@ class AnalysisRequest(BaseModel):
         Literal["FRESH", "NOT_FRESH"],
         Field(description="Only FRESH data may produce candidates"),
     ]
+    entryBlocks: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=128)]],
+        Field(
+            description="Why new entries are blocked, e.g. a news blackout. Any entry here means no candidates"
+        ),
+    ]
     instrument: Instrument
     quote: Quote
     bars: Annotated[list[Bar], Field(max_length=5000)]
@@ -614,9 +828,11 @@ class ContractBundle(BaseModel):
     Bar_1: Annotated[Bar | None, Field(alias="Bar")] = None
     Candidate_1: Annotated[Candidate | None, Field(alias="Candidate")] = None
     Decision_1: Annotated[Decision | None, Field(alias="Decision")] = None
+    EconomicEvent_1: Annotated[EconomicEvent | None, Field(alias="EconomicEvent")] = None
     Evidence_1: Annotated[Evidence | None, Field(alias="Evidence")] = None
     Feature_1: Annotated[Feature | None, Field(alias="Feature")] = None
     Instrument_1: Annotated[Instrument | None, Field(alias="Instrument")] = None
+    MacroSnapshot_1: Annotated[MacroSnapshot | None, Field(alias="MacroSnapshot")] = None
     MarketSnapshot_1: Annotated[MarketSnapshot | None, Field(alias="MarketSnapshot")] = None
     Quote_1: Annotated[Quote | None, Field(alias="Quote")] = None
     StrategyDefinition_1: Annotated[

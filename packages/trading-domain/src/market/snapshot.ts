@@ -2,6 +2,7 @@ import {
   parseContract,
   type AnalysisResult,
   type Bar,
+  type MacroSnapshot,
   type MarketSnapshot,
   type Quote,
 } from '@xau/contracts';
@@ -33,9 +34,10 @@ export function buildSnapshot(input: {
   bars: Record<Timeframe, readonly Bar[]>;
   health: MarketHealth;
   analysis: Analysis | null;
+  macro: MacroSnapshot;
   sha256: (text: string) => string;
 }): MarketSnapshot {
-  const { quote, health, analysis, sha256 } = input;
+  const { quote, health, analysis, macro, sha256 } = input;
   const bars = TIMEFRAMES.flatMap((timeframe) => {
     const window = input.bars[timeframe];
     const [first, last] = [window[0], window.at(-1)];
@@ -51,6 +53,13 @@ export function buildSnapshot(input: {
       },
     ];
   });
+  const missingFields = [
+    ...TIMEFRAMES.filter((tf) => health.missingBars[tf] > 0).map((tf) => `bars.${tf}`),
+    ...(analysis ? [] : ['features']),
+    // A blackout is a known state. Only a calendar that cannot be trusted counts as missing.
+    ...(macro.sources.every((s) => s.healthy) ? [] : ['macro']),
+  ];
+  const complete = health.status === 'FRESH' && missingFields.length === 0;
   const body = {
     schemaVersion: '1.0' as const,
     symbol: quote.symbol,
@@ -60,22 +69,29 @@ export function buildSnapshot(input: {
     featureVersion: analysis?.featureVersion ?? NO_FEATURES,
     features: analysis?.features ?? [],
     regime: analysis?.regime ?? ('UNKNOWN' as const),
-    macroSnapshotId: null,
-    // Macro data does not exist yet, so no snapshot can be FRESH before it does.
-    missingFields: [
-      ...TIMEFRAMES.filter((tf) => health.missingBars[tf] > 0).map((tf) => `bars.${tf}`),
-      ...(analysis ? [] : ['features']),
-      'macro',
-    ],
-    status: health.status === 'STALE' ? ('STALE' as const) : ('INCOMPLETE' as const),
+    missingFields,
+    status:
+      health.status === 'STALE'
+        ? ('STALE' as const)
+        : complete
+          ? ('FRESH' as const)
+          : ('INCOMPLETE' as const),
     source: quote.source,
   };
   const contentHash = sha256(
-    JSON.stringify([body, quote.brokerSymbol, quote.bid, quote.ask, quote.brokerAt]),
+    JSON.stringify([
+      body,
+      macro.contentHash,
+      quote.brokerSymbol,
+      quote.bid,
+      quote.ask,
+      quote.brokerAt,
+    ]),
   );
   return parseContract('MarketSnapshot', {
     ...body,
     id: input.id,
+    macroSnapshotId: macro.id,
     quoteId: quote.id,
     contentHash,
   });

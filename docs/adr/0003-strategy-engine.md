@@ -36,7 +36,7 @@ the entry, targets towards it.
 **A failed analysis does not stop market data.** It is retried for 30 seconds. After that the snapshot is
 stored without features and nothing is proposed for that bar.
 
-**Snapshots stay `INCOMPLETE`** because macro data is missing until Phase 3. Proposals are still recorded
+**Snapshots stay `INCOMPLETE`** (superseded by [ADR 0004](0004-economic-calendar.md)) because macro data is missing until Phase 3. Proposals are still recorded
 for research, but no later phase may act on one whose snapshot is not `FRESH`.
 
 ## Deviations from the README

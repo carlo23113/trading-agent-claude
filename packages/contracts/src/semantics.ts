@@ -1,5 +1,7 @@
 import type { ContractMap, ContractName } from './generated/schemas.js';
 import type {
+  EconomicEvent,
+  MacroSnapshot,
   AnalysisResult,
   StrategyEvaluation,
   ApprovedIntent,
@@ -114,6 +116,35 @@ const rules: { [N in ContractName]?: (value: ContractMap[N]) => ContractIssue[] 
       return issues.map((i) => ({ ...i, path: `/evaluations/${n}${i.path}` }));
     }),
   ],
+
+  EconomicEvent: (e: EconomicEvent) => {
+    const issues: ContractIssue[] = [];
+    const released = e.status === 'RELEASED' || e.status === 'REVISED';
+    if (released !== (e.releasedAt !== null))
+      issues.push({ path: '/releasedAt', message: 'must be present exactly once released' });
+    if (e.actual !== null && !released)
+      issues.push({ path: '/actual', message: 'must not exist before the release' });
+    if (e.releasedAt && after(e.releasedAt, e.observedAt))
+      issues.push({ path: '/releasedAt', message: 'must not be in the future' });
+    if (e.units === null && (e.forecast ?? e.previous ?? e.actual) !== null)
+      issues.push({ path: '/units', message: 'must be given with a value' });
+    return issues;
+  },
+
+  MacroSnapshot: (m: MacroSnapshot) => {
+    const issues: ContractIssue[] = [];
+    if ((m.riskFlag === 'BLOCKED') !== m.reasons.length > 0)
+      issues.push({ path: '/reasons', message: 'must be present exactly when BLOCKED' });
+    if (m.sources.some((s) => !s.healthy) && m.riskFlag !== 'BLOCKED')
+      issues.push({ path: '/riskFlag', message: 'must be BLOCKED while a source is unhealthy' });
+    m.events.forEach((e, n) => {
+      if (after(e.observedAt, m.asOf) || (e.releasedAt && after(e.releasedAt, m.asOf)))
+        issues.push({ path: `/events/${n}`, message: 'was not known at asOf (look-ahead)' });
+      if (e.surprise !== null && (e.actual === null || e.forecast === null))
+        issues.push({ path: `/events/${n}/surprise`, message: 'needs an actual and a forecast' });
+    });
+    return issues;
+  },
 
   Decision: (d: Decision) => {
     const issues: ContractIssue[] = [];

@@ -5,6 +5,7 @@ const links = [
   { to: '/', label: 'Overview' },
   { to: '/chart', label: 'Chart' },
   { to: '/proposals', label: 'Proposals' },
+  { to: '/calendar', label: 'Calendar' },
 ];
 
 async function signOut(): Promise<void> {

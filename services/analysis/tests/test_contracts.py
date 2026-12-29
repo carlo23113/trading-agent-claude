@@ -23,6 +23,7 @@ def load(name: str) -> Any:
         (contracts.Instrument, "instrument"),
         (contracts.AccountSnapshot, "account-simulated"),
         (contracts.MarketSnapshot, "market-snapshot"),
+        (contracts.MacroSnapshot, "macro-snapshot"),
         (contracts.Candidate, "candidate"),
         (contracts.Decision, "decision"),
         (contracts.ApprovedIntent, "intent-open"),

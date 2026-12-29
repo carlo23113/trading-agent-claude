@@ -46,7 +46,7 @@ class TrendPullbackParameters(Parameters):
 
 class TrendPullback(Strategy):
     strategy_id = "trend_pullback_v1"
-    version = "1.0.0"
+    version = "1.0.1"
     description = (
         "Joins an H1 and H4 trend after an M15 pullback to the EMA 20-50 zone, "
         "once an M5 candle closes back in the trend direction."

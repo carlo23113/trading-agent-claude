@@ -9,6 +9,7 @@ import {
   type Zone,
 } from '~/utils/market';
 import { fetchAccountId } from '~/composables/useAccountId';
+import { toRows, type Calendar, type CalendarRow } from '~/utils/calendar';
 import type { Evaluation } from '~/utils/proposals';
 
 const timeframes = Object.keys(CHART_RANGE) as Timeframe[];
@@ -26,6 +27,8 @@ const proposalMissing = ref(false);
 const timeframe = ref<Timeframe>(proposalId.value ? 'M5' : 'M15');
 const zone = ref<Zone>('Asia/Manila');
 const { latest, loaded } = useMarket();
+const { news, newsLoaded } = useNews();
+const calendar = ref<CalendarRow[]>([]);
 const series = ref<BarSeries | null>(null);
 const failed = ref(false);
 let request = 0;
@@ -36,13 +39,20 @@ async function loadBars(): Promise<void> {
   // An older proposal is shown with the bars around it instead of today's.
   const close = proposal.value ? Date.parse(proposal.value.barCloseAt) : Infinity;
   const now = Math.min(Date.now(), close + CHART_RANGE[tf] / 4);
+  const range = {
+    from: new Date(now - CHART_RANGE[tf]).toISOString(),
+    to: new Date(now).toISOString(),
+  };
+  // Markers are an extra: without them the chart is still right, and the news line says so.
+  void $fetch<Calendar>('/api/v1/calendar', { query: range })
+    .then((found) => current === request && (calendar.value = toRows(found)))
+    .catch(() => (calendar.value = []));
   try {
     const result = await $fetch<BarSeries>('/api/v1/market/bars', {
       query: {
         symbol: 'XAUUSD',
         tf,
-        from: new Date(now - CHART_RANGE[tf]).toISOString(),
-        to: new Date(now).toISOString(),
+        ...range,
       },
     });
     // A slower answer for a previous timeframe must not replace the current one.
@@ -108,6 +118,7 @@ watch(() => latest.value?.snapshot?.id, loadBars);
         <span class="ml-2 text-muted">{{ formatAge(health?.quoteAgeMs ?? null) }} old</span>
       </p>
       <MarketHealth v-if="loaded" :health="health" />
+      <NewsState v-if="newsLoaded" :news="news" :zone="zone" :now="Date.now()" />
     </header>
 
     <div class="flex flex-wrap items-center gap-6">
@@ -144,7 +155,13 @@ watch(() => latest.value?.snapshot?.id, loadBars);
       class="relative h-[60vh] min-h-80 rounded border border-line bg-panel"
     >
       <ClientOnly>
-        <PriceChart :series="series" :bid="currentBid" :zone="zone" :proposal="proposal" />
+        <PriceChart
+          :series="series"
+          :bid="currentBid"
+          :zone="zone"
+          :proposal="proposal"
+          :events="calendar"
+        />
       </ClientOnly>
       <p
         v-if="failed || (series && series.bars.length === 0)"

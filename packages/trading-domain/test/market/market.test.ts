@@ -1,4 +1,4 @@
-import { parseContract, type Bar } from '@xau/contracts';
+import { parseContract, type Bar, type MacroSnapshot } from '@xau/contracts';
 import * as fc from 'fast-check';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -187,8 +187,18 @@ it.each([
 describe('snapshot', () => {
   // Generating the full history is the slow part, so tests share it unless they need their own.
   const shared = source();
+  const macro = {
+    id: 'm-1',
+    contentHash: '0'.repeat(64),
+    sources: [{ provider: 'a', healthy: true }],
+  } as unknown as MacroSnapshot;
   const analysis = { featureVersion: '1.0.0', features: [], regime: 'TREND' as const };
-  const build = async (feed = shared, id = 's-1', answer: typeof analysis | null = analysis) => {
+  const build = async (
+    feed = shared,
+    id = 's-1',
+    answer: typeof analysis | null = analysis,
+    calendar = macro,
+  ) => {
     const bars = {} as Record<Timeframe, Bar[]>;
     for (const tf of TIMEFRAMES) {
       const from = iso(recentExpectedOpens(tf, NOW, WINDOW[tf])[0]!);
@@ -205,6 +215,7 @@ describe('snapshot', () => {
       bars,
       health,
       analysis: answer,
+      macro: calendar,
       sha256,
     });
   };
@@ -221,16 +232,23 @@ describe('snapshot', () => {
       expect((await build(source(), 's-2')).contentHash).toBe(snapshot.contentHash);
     },
   );
-  it('is INCOMPLETE without features, and still without macro data', async () => {
+  it('is FRESH only with features and a healthy calendar', async () => {
     expect(await build()).toMatchObject({
-      status: 'INCOMPLETE',
-      missingFields: ['macro'],
+      status: 'FRESH',
+      missingFields: [],
       regime: 'TREND',
+      macroSnapshotId: 'm-1',
     });
     expect(await build(shared, 's-2', null)).toMatchObject({
-      missingFields: ['features', 'macro'],
+      status: 'INCOMPLETE',
+      missingFields: ['features'],
       featureVersion: 'none',
       regime: 'UNKNOWN',
+    });
+    const down = { ...macro, sources: [{ provider: 'a', healthy: false }] } as MacroSnapshot;
+    expect(await build(shared, 's-3', analysis, down)).toMatchObject({
+      status: 'INCOMPLETE',
+      missingFields: ['macro'],
     });
   });
   it('names the windows a gap affects and changes the hash', async () => {
@@ -239,7 +257,7 @@ describe('snapshot', () => {
     const gapped = await build();
     shared.faults = {};
     // The H4 and D1 bars containing the gap are still forming, so they are not missing.
-    expect(gapped.missingFields).toEqual(['bars.M5', 'bars.M15', 'bars.H1', 'macro']);
+    expect(gapped.missingFields).toEqual(['bars.M5', 'bars.M15', 'bars.H1']);
     expect(gapped.contentHash).not.toBe(clean.contentHash);
   });
 });

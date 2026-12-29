@@ -7,6 +7,7 @@ export const fixtureNames = [
   'account-simulated',
   'account-real',
   'market-snapshot',
+  'macro-snapshot',
   'candidate',
   'decision',
   'intent-open',

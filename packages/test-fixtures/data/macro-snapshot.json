@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0",
+  "id": "macro-1",
+  "asOf": "2026-12-01T14:05:01Z",
+  "riskFlag": "NORMAL",
+  "reasons": [],
+  "blockedUntil": null,
+  "nextBlackoutAt": "2026-12-04T13:00:00Z",
+  "sources": [
+    {
+      "provider": "simulated-a-1",
+      "healthy": true,
+      "lastSuccessAt": "2026-12-01T14:05:00Z",
+      "coverageFrom": "2025-10-27T14:05:00Z",
+      "coverageTo": "2026-12-15T14:05:00Z"
+    }
+  ],
+  "events": [
+    {
+      "evidenceId": "USD:EMPLOYMENT:2026-11",
+      "type": "EMPLOYMENT",
+      "period": "2026-11",
+      "currency": "USD",
+      "impact": "HIGH",
+      "status": "SCHEDULED",
+      "scheduledAt": "2026-12-04T13:30:00Z",
+      "releasedAt": null,
+      "forecast": "150",
+      "forecastObservedBeforeRelease": true,
+      "previous": "140",
+      "actual": null,
+      "units": "THOUSANDS",
+      "surprise": null,
+      "standardizedSurprise": null,
+      "observedAt": "2026-12-01T14:05:00Z",
+      "conflicts": []
+    }
+  ],
+  "unknown": ["USD_INDEX", "US_YIELDS", "UNSCHEDULED_NEWS"],
+  "contentHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "source": "SIMULATED"
+}

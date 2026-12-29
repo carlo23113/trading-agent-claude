@@ -74,6 +74,14 @@ const schema = z.object({
       (v) => v.every((id) => /^[a-z0-9_]+@\d+\.\d+\.\d+$/.test(id)),
       'must list strategies as id@version',
     ),
+  CALENDAR_POLL_SECONDS: z.coerce.number().int().min(10).max(3600),
+  CALENDAR_MAX_AGE_SECONDS: z.coerce.number().int().min(60).max(86_400),
+  CALENDAR_COVERAGE_HOURS: z.coerce.number().int().min(1).max(168),
+  NEWS_BLACKOUT_BEFORE_MINUTES: z.coerce.number().int().min(1).max(1440),
+  NEWS_BLACKOUT_AFTER_MINUTES: z.coerce.number().int().min(1).max(1440),
+  NEWS_SETTLE_MINUTES: z.coerce.number().int().min(0).max(1440),
+  NEWS_MAX_RANGE_RATIO: z.coerce.number().min(1).max(100),
+  NEWS_MAX_SPREAD_RATIO: z.coerce.number().gt(0).max(100),
   SIMULATOR_SEED: z.coerce.number().int().min(1).max(2_147_483_647),
   MT5_BRIDGE_BASE_URL: blankable,
   MT5_EXPECTED_DEMO_ACCOUNT: blankable,
@@ -106,6 +114,18 @@ export interface AppConfig {
   sessionSecret: string;
   sessionTtlMinutes: number;
   secureCookies: boolean;
+  calendar: {
+    pollMs: number;
+    limits: {
+      maxAgeMs: number;
+      coverageMs: number;
+      beforeMs: number;
+      afterMs: number;
+      settleMs: number;
+      maxRangeRatio: number;
+      maxSpreadRatio: number;
+    };
+  };
   market: {
     /** Names the origin. Changing the seed changes the feed, so histories never mix. */
     feedId: string;
@@ -152,6 +172,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       'ANALYSIS_TIMEOUT_MS: together with MARKET_QUOTE_POLL_MS must be shorter than MARKET_MAX_QUOTE_AGE_MS',
     );
 
+  if (e.CALENDAR_POLL_SECONDS * 2 > e.CALENDAR_MAX_AGE_SECONDS)
+    issues.push(
+      'CALENDAR_POLL_SECONDS: must be at most half of CALENDAR_MAX_AGE_SECONDS, so one missed poll does not block entries',
+    );
+  if (e.NEWS_BLACKOUT_BEFORE_MINUTES > e.CALENDAR_COVERAGE_HOURS * 60)
+    issues.push('CALENDAR_COVERAGE_HOURS: must reach beyond NEWS_BLACKOUT_BEFORE_MINUTES');
+
   const deployed = e.APP_ENV === 'staging' || e.APP_ENV === 'production';
   if (deployed) {
     if (e.DATABASE_URL.includes('local_dev_only'))
@@ -187,6 +214,18 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     sessionSecret: e.SESSION_SECRET,
     sessionTtlMinutes: e.SESSION_TTL_MINUTES,
     secureCookies: new URL(e.WEB_ORIGIN).protocol === 'https:',
+    calendar: {
+      pollMs: e.CALENDAR_POLL_SECONDS * 1000,
+      limits: {
+        maxAgeMs: e.CALENDAR_MAX_AGE_SECONDS * 1000,
+        coverageMs: e.CALENDAR_COVERAGE_HOURS * 3_600_000,
+        beforeMs: e.NEWS_BLACKOUT_BEFORE_MINUTES * 60_000,
+        afterMs: e.NEWS_BLACKOUT_AFTER_MINUTES * 60_000,
+        settleMs: e.NEWS_SETTLE_MINUTES * 60_000,
+        maxRangeRatio: e.NEWS_MAX_RANGE_RATIO,
+        maxSpreadRatio: e.NEWS_MAX_SPREAD_RATIO,
+      },
+    },
     market: {
       feedId: `simulator-${e.SIMULATOR_SEED}`,
       simulatorSeed: e.SIMULATOR_SEED,

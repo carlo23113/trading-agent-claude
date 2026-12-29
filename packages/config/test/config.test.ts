@@ -87,6 +87,21 @@ describe('strictness', () => {
   it('refuses an analysis timeout that would make quotes stale', () => {
     expect(() => loadConfig(env({ ANALYSIS_TIMEOUT_MS: '2000' }))).toThrow(/ANALYSIS_TIMEOUT_MS/);
   });
+  it('requires every calendar and blackout limit', () => {
+    for (const name of [
+      'CALENDAR_POLL_SECONDS',
+      'CALENDAR_MAX_AGE_SECONDS',
+      'CALENDAR_COVERAGE_HOURS',
+      'NEWS_BLACKOUT_BEFORE_MINUTES',
+      'NEWS_BLACKOUT_AFTER_MINUTES',
+      'NEWS_SETTLE_MINUTES',
+      'NEWS_MAX_RANGE_RATIO',
+      'NEWS_MAX_SPREAD_RATIO',
+    ])
+      expect(() => loadConfig(env({ [name]: undefined })), name).toThrow(name);
+    expect(() => loadConfig(env({ NEWS_BLACKOUT_AFTER_MINUTES: '0' }))).toThrow(/AFTER_MINUTES/);
+    expect(() => loadConfig(env({ CALENDAR_POLL_SECONDS: '600' }))).toThrow(/at most half/);
+  });
   it('rejects unknown time zones', () => {
     expect(() => loadConfig(env({ DISPLAY_TIMEZONE: 'Asia/Nowhere' }))).toThrow(/IANA/);
   });

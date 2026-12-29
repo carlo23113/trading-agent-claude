@@ -3,7 +3,7 @@ import { loadConfig } from '@xau/config';
 import { createPrisma, MarketStore } from '@xau/db';
 import { existsSync } from 'node:fs';
 import { HttpAnalysisApi } from './analyst.js';
-import { replay } from './replay.js';
+import { OTHER_CODE, replay } from './replay.js';
 
 const envFile = new URL('../../../.env', import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -17,13 +17,21 @@ try {
   const api = new HttpAnalysisApi(config.analysis.baseUrl, 10_000);
   const ids = await store.analysedSnapshotIds(limit);
   let different = 0;
+  let skipped = 0;
   for (const id of ids) {
     const changed = await replay(store, api, id);
     if (changed.length === 0) continue;
+    if (changed[0] === OTHER_CODE) {
+      skipped += 1;
+      continue;
+    }
     different += 1;
     console.error(`${id}: ${changed.join(', ')} differ`);
   }
-  console.log(`Replayed ${ids.length} snapshots; ${different} differ.`);
+  const compared = ids.length - skipped;
+  console.log(
+    `Compared ${compared} snapshots; ${different} differ. Skipped ${skipped} ${OTHER_CODE}.`,
+  );
   if (different > 0) process.exitCode = 1;
 } finally {
   await prisma.$disconnect();

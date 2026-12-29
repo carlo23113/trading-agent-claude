@@ -57,4 +57,21 @@ answer with the snapshot. **Proposals** in the dashboard lists them. Nothing pla
 - **Check past results:** `pnpm replay:verify` repeats the newest 100 analyses from stored bars and
   fails if any differ. It needs the analysis service running and writes nothing.
 
+## Economic calendar
+
+The worker reads two simulated calendars every minute. Their dates and figures are invented. New
+entries are blocked around high-impact US releases and whenever the calendar cannot be trusted.
+**Calendar** in the dashboard shows the releases, their history and the current state.
+
+| Reason                                       | What to do                                                      |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| A high-impact US release is close            | Wait; the end time is shown                                     |
+| A high-impact release has not arrived        | Wait for it. The block ends by itself three days after the date |
+| The market has not settled after a release   | Wait; at most two hours after the blackout                      |
+| Calendar sources disagree                    | Open **Calendar** and look for "Sources differ"                 |
+| Announced at short notice                    | Wait until the event has passed                                 |
+| Calendar not read, not updated, or too short | Check the worker's log for `Economic calendar failed`           |
+
+The limits are the `CALENDAR_*` and `NEWS_*` settings in `.env`. There is no override switch.
+
 If a port is taken, change `POSTGRES_PORT` or `REDIS_PORT` in `.env`, and the matching URL.

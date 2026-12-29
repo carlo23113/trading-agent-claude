@@ -74,6 +74,24 @@ test('proposals lists the checks the worker stored, with a reason for each refus
   await expect(row).toContainText(/No setup|Not allowed|Buy|Sell/);
 });
 
+test('calendar lists releases from both sources and says it is simulated', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Calendar' }).click();
+  await expect(page.getByTestId('calendar-origin')).toContainText('invented');
+  await expect(page.getByTestId('sources').getByText('working')).toHaveCount(2);
+  await expect(
+    page.getByRole('region', { name: 'Past two weeks' }).getByRole('row'),
+  ).not.toHaveCount(0);
+  const first = page.getByRole('cell').first();
+  const manila = await first.textContent();
+  await page.getByText('UTC', { exact: true }).click();
+  await expect(first).not.toHaveText(manila!);
+  if (process.env['SHOT'])
+    await page.screenshot({ path: `${process.env['SHOT']}-calendar.png`, fullPage: true });
+  await page.route('**/calendar/status', (route) => route.abort());
+  await expect(page.getByTestId('news-state')).toContainText('unknown', { timeout: 15_000 });
+});
+
 test('chart shows a proposal with its levels and evidence', async ({ page }) => {
   await signIn(page);
   // The simulated market rarely holds a setup, so this one answer is supplied by the test.
@@ -126,12 +144,13 @@ test('chart shows a proposal with its levels and evidence', async ({ page }) => 
   await expect(page.getByTestId('proposal-state')).toContainText('Expired');
   await expect(page.getByTestId('evidence')).toContainText('Stop level, M15');
   await expect(page.getByTestId('last-bar')).toContainText('M5');
-  if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'], fullPage: true });
+  if (process.env['SHOT'])
+    await page.screenshot({ path: `${process.env['SHOT']}-chart.png`, fullPage: true });
 });
 
 test('offers no way to trade or enable live mode', async ({ page }) => {
   await signIn(page);
-  for (const path of ['/', '/chart', '/proposals']) {
+  for (const path of ['/', '/chart', '/proposals', '/calendar']) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /buy|sell|start|trade/i })).toHaveCount(0);

@@ -5,11 +5,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '@xau/config';
 import { parseContract, type StrategyEvaluation } from '@xau/contracts';
-import { createPrisma, MarketStore, StrategyStore } from '@xau/db';
+import { CalendarStore, createPrisma, MarketStore, StrategyStore } from '@xau/db';
 import { loadFixture } from '@xau/test-fixtures';
 import { randomUUID } from 'node:crypto';
 import { testEnv } from '@xau/db/testing';
-import { barOpen, DURATION, HOUR, iso, SimulatedMarketSource } from '@xau/trading-domain';
+import {
+  barOpen,
+  DAY,
+  DURATION,
+  HOUR,
+  iso,
+  SimulatedCalendar,
+  simulatedCalendarIds,
+  SimulatedMarketSource,
+} from '@xau/trading-domain';
 
 // Port 9 is the discard port: analysis is deliberately down in these tests.
 const testConfig = (over: Record<string, string> = {}) =>
@@ -30,7 +39,7 @@ const start = async (cfg = config) => {
 };
 const reset = () =>
   prisma.$executeRawUnsafe(
-    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
+    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, macro_snapshots, calendar_sources, economic_events, economic_event_versions, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
 const createAccount = (owner: string, identifier: string, mode: 'PAPER' | 'DEMO' = 'PAPER') =>
   prisma.brokerAccount.create({
@@ -312,6 +321,10 @@ describe('strategies', () => {
           bars: [],
           features: [],
         }),
+        macro: parseContract('MacroSnapshot', {
+          ...(loadFixture('macro-snapshot') as object),
+          id: randomUUID(),
+        }),
         triggerCloseAt: trigger,
         specId: instrument.id,
         health: { status: 'FRESH', reasons: [] },
@@ -393,6 +406,69 @@ describe('strategies', () => {
         .set('Cookie', cookie)
         .set('Origin', config.webOrigin)
         .expect(404);
+  });
+});
+
+describe('calendar', () => {
+  const store = new CalendarStore(prisma);
+  let cookie: string;
+  const get = (path: string) =>
+    request(app.getHttpServer()).get(`/api/v1/calendar${path}`).set('Cookie', cookie);
+  const poll = async (at: number, alter?: SimulatedCalendar['faults']['alter']) => {
+    for (const id of simulatedCalendarIds(config.market.simulatorSeed)) {
+      const provider = new SimulatedCalendar(id, () => at, config.market.simulatorSeed);
+      provider.faults = alter ? { alter } : {};
+      await store.savePage(
+        provider,
+        await provider.fetch(iso(at - 90 * DAY), iso(at + 14 * DAY)),
+        at,
+      );
+    }
+  };
+  const range = (days: number) =>
+    `?from=${iso(Date.now() - days * DAY)}&to=${iso(Date.now() + days * DAY)}`;
+
+  beforeEach(async () => {
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+  });
+
+  it('is blocked, not empty and calm, before any calendar was read', async () => {
+    const { body } = await get('/status').expect(200);
+    expect(parseContract('MacroSnapshot', body)).toMatchObject({
+      riskFlag: 'BLOCKED',
+      reasons: ['CALENDAR_UNAVAILABLE'],
+    });
+    expect((await get(range(30)).expect(200)).body.items).toEqual([]);
+  });
+  it('blocks at request time once the worker stopped polling', async () => {
+    await poll(Date.now());
+    expect((await get('/status').expect(200)).body.sources).toMatchObject([
+      { healthy: true },
+      { healthy: true },
+    ]);
+    await prisma.$executeRawUnsafe('TRUNCATE calendar_sources, economic_events CASCADE');
+    await poll(Date.now() - 16 * 60_000);
+    expect((await get('/status').expect(200)).body.reasons).toContain('CALENDAR_STALE');
+  });
+  it('lists every version from every source, in time order', async () => {
+    await poll(Date.now() - HOUR);
+    await poll(Date.now(), (e) => (e.type === 'CPI' ? { ...e, forecast: '9.9' } : e));
+    const { body } = await get(range(40)).expect(200);
+    expect(body.source).toBe('SIMULATED');
+    type Item = { versions: { type: string; forecast: string; scheduledAt: string }[] };
+    const items = body.items as Item[];
+    for (const { versions } of items)
+      for (const version of versions) parseContract('EconomicEvent', version);
+    const cpi = items.find((i) => i.versions[0]!.type === 'CPI')!;
+    expect(cpi.versions).toHaveLength(2);
+    expect(cpi.versions[1]!.forecast).toBe('9.9');
+    const times = items.map((i) => i.versions.at(-1)!.scheduledAt);
+    expect(times).toEqual([...times].sort());
+  });
+  it('needs a session and a bounded range', async () => {
+    await request(app.getHttpServer()).get('/api/v1/calendar/status').expect(401);
+    await get('').expect(422);
+    await get(range(60)).expect(422);
   });
 });
 

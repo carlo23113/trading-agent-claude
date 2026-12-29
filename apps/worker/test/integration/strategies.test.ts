@@ -1,13 +1,28 @@
-import { createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
-import { testDatabaseUrl } from '@xau/db/testing';
-import { MINUTE, recentExpectedOpens, SimulatedMarketSource, WINDOW } from '@xau/trading-domain';
+import { parseContract } from '@xau/contracts';
+import { loadConfig } from '@xau/config';
+import { CalendarStore, createPrisma, MarketStore, StrategyStore, type Feed } from '@xau/db';
+import { testDatabaseUrl, testEnv } from '@xau/db/testing';
+import {
+  assessMacro,
+  DAY,
+  HOUR,
+  iso,
+  MINUTE,
+  recentExpectedOpens,
+  SimulatedCalendar,
+  SimulatedMarketSource,
+  WINDOW,
+  type ProviderEvent,
+} from '@xau/trading-domain';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Analyst, HttpAnalysisApi, type AnalysisApi } from '../../src/analyst.js';
+import { CalendarIngestor } from '../../src/calendar-ingestor.js';
 import { MarketIngestor } from '../../src/market-ingestor.js';
-import { replay } from '../../src/replay.js';
+import { OTHER_CODE, replay } from '../../src/replay.js';
 import { ANALYSIS_URL } from './analysis-service.js';
 
-const TREND = 'trend_pullback_v1@1.0.0';
+const TREND = 'trend_pullback_v1@1.0.1';
 const prisma = createPrisma(testDatabaseUrl('xauusd_worker_test'));
 const feed: Feed = { id: 'simulator-1', source: 'SIMULATED' };
 const store = new MarketStore(prisma, feed);
@@ -18,6 +33,11 @@ const SETUP = Date.parse('2026-11-09T15:30:01Z');
 let now: number;
 const source = new SimulatedMarketSource({ now: () => now });
 let errors: string[];
+const calendars = new CalendarStore(prisma);
+const { limits } = loadConfig(testEnv('xauusd_worker_test')).calendar;
+const required = ['a', 'b'];
+let providers: [SimulatedCalendar, SimulatedCalendar];
+let news: CalendarIngestor;
 
 const worker = (enabled: string[] = [TREND], over: Partial<AnalysisApi> = {}) =>
   new MarketIngestor({
@@ -28,6 +48,7 @@ const worker = (enabled: string[] = [TREND], over: Partial<AnalysisApi> = {}) =>
       strategies,
       enabled,
     ),
+    calendar: { store: calendars, required, limits },
     onAnalysisError: (message) => errors.push(message),
     feed,
     brokerAliases: ['XAUUSD.sim'],
@@ -39,13 +60,21 @@ const worker = (enabled: string[] = [TREND], over: Partial<AnalysisApi> = {}) =>
 const evaluations = () => strategies.evaluations({ feedId: feed.id, limit: 200 });
 const newest = async () => (await evaluations())[0]!.evaluation;
 
+const macro = async () => {
+  const row = await prisma.macroSnapshot.findFirstOrThrow({ orderBy: { asOf: 'desc' } });
+  return parseContract('MacroSnapshot', row.document);
+};
+
 beforeEach(async () => {
   now = SETUP;
+  providers = [new SimulatedCalendar('a', () => now, 1), new SimulatedCalendar('b', () => now, 1)];
+  news = new CalendarIngestor({ providers, store: calendars, now: () => now });
   errors = [];
   source.faults = {};
   await prisma.$executeRawUnsafe(
-    'TRUNCATE audit_events, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
+    'TRUNCATE audit_events, macro_snapshots, calendar_sources, economic_events, economic_event_versions, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
+  await news.tick();
 });
 afterAll(() => prisma.$disconnect());
 
@@ -53,7 +82,7 @@ it('stores the features, the proposal and its evidence with the snapshot', async
   await worker().tick();
   expect(errors).toEqual([]);
   const { snapshot } = (await store.latestSnapshot())!;
-  expect(snapshot).toMatchObject({ featureVersion: '1.0.0', missingFields: ['macro'] });
+  expect(snapshot).toMatchObject({ featureVersion: '1.0.0', missingFields: [], status: 'FRESH' });
   expect(snapshot.features.find((f) => f.name === 'H4.ema_200')!.value).toMatch(/^\d{4}\.\d{8}$/);
   const [stored] = await evaluations();
   expect(stored).toMatchObject({ snapshotId: snapshot.id, evaluation: { outcome: 'CANDIDATE' } });
@@ -65,7 +94,10 @@ it('stores the features, the proposal and its evidence with the snapshot', async
 
 it('replays every stored analysis exactly, even after bars were corrected', async () => {
   const ingestor = worker();
-  for (let n = 0; n < 12; n++, now += 5 * MINUTE) await ingestor.tick();
+  for (let n = 0; n < 12; n++, now += 5 * MINUTE) {
+    await news.tick();
+    await ingestor.tick();
+  }
   const outcomes = new Set((await evaluations()).map((e) => e.evaluation.outcome));
   expect(outcomes).toEqual(new Set(['CANDIDATE', 'NO_SETUP']));
 
@@ -86,10 +118,193 @@ it('replays every stored analysis exactly, even after bars were corrected', asyn
 it('notices when a replay gives another result', async () => {
   await worker().tick();
   const [id] = await store.analysedSnapshotIds(1);
-  const altered: Pick<AnalysisApi, 'analyze'> = {
+  const altered: AnalysisApi = {
+    strategies: () => api.strategies(),
     analyze: async (request) => ({ ...(await api.analyze(request)), regime: 'RANGE' }),
   };
   expect(await replay(store, altered, id!)).toEqual(['regime']);
+});
+
+it('does not compare a recording made by other code', async () => {
+  const older = async () =>
+    (await api.strategies()).map((d) => ({ ...d, codeHash: 'f'.repeat(64) }));
+  await worker([TREND], { strategies: older }).tick();
+  const [id] = await store.analysedSnapshotIds(1);
+  expect(await replay(store, api, id!)).toEqual([OTHER_CODE]);
+});
+
+describe('economic calendar', () => {
+  // SETUP holds a proposal, so each of these removes one that would otherwise exist.
+  const release = (minutes: number, over: Partial<ProviderEvent> = {}): ProviderEvent => {
+    const [date, time] = iso(SETUP - 1000 + minutes * MINUTE).split('T') as [string, string];
+    return {
+      providerEventId: 'extra',
+      type: 'CPI',
+      period: 'extra',
+      currency: 'USD',
+      impact: 'HIGH',
+      scheduled: { date, time: time.slice(0, 5), zone: 'UTC' },
+      status: 'SCHEDULED',
+      forecast: '0.3',
+      previous: '0.2',
+      actual: null,
+      units: 'PERCENT',
+      releasedAt: null,
+      sourceUrl: null,
+      ...over,
+    };
+  };
+  const add = (a: ProviderEvent | null, b = a) =>
+    [a, b].forEach((e, n) => (providers[n]!.faults.add = e ? [e] : []));
+  const expectBlocked = async (...reasons: string[]) => {
+    await worker().tick();
+    expect(errors).toEqual([]);
+    expect(await newest()).toMatchObject({ outcome: 'NOT_ELIGIBLE', reasons });
+    expect(await prisma.strategyCandidate.count()).toBe(0);
+    expect(await macro()).toMatchObject({ riskFlag: 'BLOCKED', reasons });
+  };
+  /** As if the event had been announced long ago rather than just now. */
+  const announcedEarlier = async (a: ProviderEvent, b = a) => {
+    await prisma.$executeRawUnsafe('TRUNCATE calendar_sources, economic_events CASCADE');
+    now = SETUP - 3 * DAY;
+    add(a, b);
+    await news.tick();
+    now = SETUP;
+    await news.tick();
+  };
+
+  it('blocks around a high-impact release', async () => {
+    await announcedEarlier(release(20));
+    await expectBlocked('NEWS_BLACKOUT');
+    expect((await macro()).blockedUntil).toBe(iso(SETUP - 1000 + 50 * MINUTE));
+    // The snapshot itself is complete: a blackout is known, not missing.
+    expect((await store.latestSnapshot())!.snapshot.status).toBe('FRESH');
+  });
+  it('blocks on a release that is overdue', async () => {
+    await announcedEarlier(release(-60, { status: 'DELAYED' }));
+    await expectBlocked('RELEASE_OVERDUE');
+  });
+  it('blocks when the sources disagree', async () => {
+    await announcedEarlier(release(300), release(360));
+    await expectBlocked('SOURCES_DISAGREE');
+  });
+  it('blocks and alerts when a release is announced at short notice', async () => {
+    now += 1000;
+    add(release(300));
+    await news.tick();
+    await expectBlocked('UNEXPECTED_EVENT', 'NEWS_BLACKOUT');
+    const alerts = await prisma.auditEvent.findMany({ where: { eventType: 'calendar.alert' } });
+    expect(alerts.map((a) => (a.details as { kind: string }).kind)).toEqual([
+      'ANNOUNCED_AT_SHORT_NOTICE',
+      'ANNOUNCED_AT_SHORT_NOTICE',
+    ]);
+  });
+  it('blocks once one source has been down too long, and recovers', async () => {
+    await prisma.$executeRawUnsafe('TRUNCATE calendar_sources, economic_events CASCADE');
+    now = SETUP - 20 * MINUTE;
+    await news.tick();
+    now = SETUP;
+    providers[1].faults.down = true;
+    await expect(news.tick()).rejects.toThrow('b: Simulated calendar is down');
+    await expectBlocked('CALENDAR_STALE');
+    expect((await store.latestSnapshot())!.snapshot).toMatchObject({
+      status: 'INCOMPLETE',
+      missingFields: ['macro'],
+    });
+    providers[1].faults.down = false;
+    now += 5 * MINUTE;
+    await news.tick();
+    await worker().tick();
+    expect((await macro()).reasons).toEqual([]);
+  });
+  it('blocks before any calendar was read', async () => {
+    await prisma.$executeRawUnsafe('TRUNCATE calendar_sources, economic_events CASCADE');
+    await expectBlocked('CALENDAR_UNAVAILABLE');
+  });
+  it('stores nothing from a page with an invalid event, and lets the source age', async () => {
+    const before = await prisma.economicEventVersion.count();
+    const [state] = await calendars.sources(['a']);
+    now += 60_000;
+    add(release(300, { actual: '0.4' }), null);
+    await expect(news.tick()).rejects.toThrow(/before the release/);
+    expect(await prisma.economicEventVersion.count()).toBe(before);
+    expect(await calendars.sources(['a'])).toEqual([state]);
+  });
+  it('adds nothing when a poll finds nothing new', async () => {
+    const before = await prisma.economicEventVersion.count();
+    now += 60_000;
+    await news.tick();
+    expect(await prisma.economicEventVersion.count()).toBe(before);
+  });
+  it('keeps every version, and reaches the same verdict again from storage', async () => {
+    await announcedEarlier(release(5));
+    await worker().tick();
+    const recorded = await macro();
+    const sources = await calendars.sources(required);
+    for (const forecast of ['0.4', '0.5']) {
+      now += HOUR;
+      add(
+        release(5, {
+          forecast,
+          actual: '0.6',
+          status: 'RELEASED',
+          releasedAt: iso(SETUP + 5 * MINUTE),
+        }),
+      );
+      await news.tick();
+    }
+    const asOf = Date.parse(recorded.asOf);
+    const again = assessMacro({
+      id: recorded.id,
+      asOf,
+      required,
+      sources,
+      events: await calendars.versions(required, asOf),
+      settled: true,
+      limits,
+      sha256: () => recorded.contentHash,
+    });
+    expect(again).toEqual(recorded);
+    const kept = (await calendars.versions(['a'], now)).filter(
+      (e) => e.providerEventId === 'extra',
+    );
+    expect(kept.map((e) => [e.revision, e.forecast])).toEqual([
+      [0, '0.3'],
+      [1, '0.4'],
+      [2, '0.5'],
+    ]);
+  });
+  it('is enforced by the database, whatever the application believes', async () => {
+    await worker().tick();
+    const evaluation = await newest();
+    expect(evaluation.outcome).toBe('CANDIDATE');
+    const { snapshot, triggerCloseAt } = (await store.latestSnapshot())!;
+    const spec = (await store.latestInstrument())!;
+    const blocked = { riskFlag: 'BLOCKED' as const, reasons: ['NEWS_BLACKOUT'] };
+    await expect(
+      store.saveSnapshot({
+        snapshot: { ...snapshot, id: randomUUID() },
+        macro: { ...(await macro()), ...blocked, id: randomUUID() },
+        triggerCloseAt: triggerCloseAt + 1,
+        specId: spec.id,
+        health: { status: 'FRESH', reasons: [] },
+        evaluations: [evaluation],
+      }),
+    ).rejects.toThrow('blocked by the economic calendar');
+    // One transaction, so nothing of the refused snapshot remains.
+    expect(await prisma.marketSnapshot.count()).toBe(1);
+    expect(await prisma.macroSnapshot.count()).toBe(1);
+  });
+  it('refuses to rewrite calendar history', async () => {
+    await worker().tick();
+    for (const sql of [
+      `UPDATE economic_event_versions SET forecast = 1`,
+      `DELETE FROM economic_event_versions`,
+      `UPDATE economic_events SET external_id = 'x'`,
+      `UPDATE macro_snapshots SET risk_flag = 'NORMAL'`,
+    ])
+      await expect(prisma.$executeRawUnsafe(sql), sql).rejects.toThrow('append-only');
+  });
 });
 
 describe('no proposal', () => {
@@ -142,7 +357,7 @@ describe('analysis failures', () => {
     await ingestor.tick();
     expect((await store.latestSnapshot())!.snapshot).toMatchObject({
       featureVersion: 'none',
-      missingFields: ['features', 'macro'],
+      missingFields: ['features'],
     });
     expect(await evaluations()).toEqual([]);
     expect(await store.isFailing()).toBe(false);

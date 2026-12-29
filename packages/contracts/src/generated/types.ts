@@ -59,6 +59,10 @@ export interface AnalysisRequest {
    * Only FRESH data may produce candidates
    */
   dataStatus: 'FRESH' | 'NOT_FRESH';
+  /**
+   * Why new entries are blocked, e.g. a news blackout. Any entry here means no candidates
+   */
+  entryBlocks: string[];
   instrument: Instrument;
   quote: Quote;
   /**
@@ -234,6 +238,49 @@ export interface Decision {
   summary: string;
 }
 /**
+ * One observed version of a scheduled release from one provider.
+ */
+export interface EconomicEvent {
+  schemaVersion: '1.0';
+  provider: string;
+  providerEventId: string;
+  type: 'CPI' | 'PPI' | 'EMPLOYMENT' | 'PCE' | 'GDP' | 'FOMC_DECISION' | 'FOMC_PRESS_CONFERENCE';
+  /**
+   * Reference period, e.g. 2026-11
+   */
+  period: string;
+  currency: string;
+  impact: 'LOW' | 'MEDIUM' | 'HIGH';
+  /**
+   * UTC instant, RFC 3339 with Z suffix
+   */
+  scheduledAt: string;
+  /**
+   * IANA zone the provider schedules in
+   */
+  sourceTimezone: string;
+  /**
+   * UNKNOWN: the provider stopped listing it
+   */
+  status: 'SCHEDULED' | 'RELEASED' | 'REVISED' | 'DELAYED' | 'CANCELLED' | 'UNKNOWN';
+  forecast: string | null;
+  previous: string | null;
+  actual: string | null;
+  units: 'PERCENT' | 'THOUSANDS' | null;
+  releasedAt: string | null;
+  /**
+   * When this version was first received
+   */
+  observedAt: string;
+  revision: number;
+  sourceUrl: string | null;
+  payloadHash: string;
+  /**
+   * Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+   */
+  source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+}
+/**
  * A fact a strategy relied on, tied to the bar that proves it.
  */
 export interface Evidence {
@@ -319,6 +366,77 @@ export interface Instrument {
    * UTC instant, RFC 3339 with Z suffix
    */
   capturedAt: string;
+  /**
+   * Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
+   */
+  source: 'SIMULATED' | 'DEMO_BROKER' | 'LIVE_BROKER' | 'UNAVAILABLE';
+}
+/**
+ * Calendar facts and the entry blackout at one instant. No model can override it.
+ */
+export interface MacroSnapshot {
+  schemaVersion: '1.0';
+  id: string;
+  /**
+   * UTC instant, RFC 3339 with Z suffix
+   */
+  asOf: string;
+  /**
+   * BLOCKED refuses new entries. ELEVATED: a blackout starts soon
+   */
+  riskFlag: 'NORMAL' | 'ELEVATED' | 'BLOCKED';
+  reasons: string[];
+  /**
+   * Known end of the block; null when it depends on something else
+   */
+  blockedUntil: string | null;
+  nextBlackoutAt: string | null;
+  sources: {
+    provider: string;
+    healthy: boolean;
+    lastSuccessAt: string | null;
+    coverageFrom: string | null;
+    coverageTo: string | null;
+  }[];
+  /**
+   * @maxItems 100
+   */
+  events: {
+    evidenceId: string;
+    type: 'CPI' | 'PPI' | 'EMPLOYMENT' | 'PCE' | 'GDP' | 'FOMC_DECISION' | 'FOMC_PRESS_CONFERENCE';
+    period: string;
+    currency: string;
+    impact: 'LOW' | 'MEDIUM' | 'HIGH';
+    /**
+     * UNKNOWN: the provider stopped listing it
+     */
+    status: 'SCHEDULED' | 'RELEASED' | 'REVISED' | 'DELAYED' | 'CANCELLED' | 'UNKNOWN';
+    /**
+     * UTC instant, RFC 3339 with Z suffix
+     */
+    scheduledAt: string;
+    releasedAt: string | null;
+    /**
+     * As last observed before the release
+     */
+    forecast: string | null;
+    forecastObservedBeforeRelease: boolean;
+    previous: string | null;
+    actual: string | null;
+    units: 'PERCENT' | 'THOUSANDS' | null;
+    /**
+     * Actual minus forecast. Says nothing about which way gold moves
+     */
+    surprise: string | null;
+    standardizedSurprise: string | null;
+    /**
+     * UTC instant, RFC 3339 with Z suffix
+     */
+    observedAt: string;
+    conflicts: string[];
+  }[];
+  unknown: string[];
+  contentHash: string;
   /**
    * Origin of the data. LIVE_BROKER exists only so it can be recognised and refused.
    */

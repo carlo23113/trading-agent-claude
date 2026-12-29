@@ -66,6 +66,7 @@ def rising_pullback(**changes: Any) -> dict[str, Any]:
         "snapshotId": "snapshot-test",
         "asOf": z(AS_OF),
         "dataStatus": "FRESH",
+        "entryBlocks": [],
         "instrument": load("instrument"),
         "quote": load("quote")
         | {

@@ -9,10 +9,12 @@ import {
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { formatInstant, type BarSeries, type Zone } from '~/utils/market';
+import { eventLabel, type CalendarRow } from '~/utils/calendar';
 import type { Evaluation } from '~/utils/proposals';
 
 const props = defineProps<{
@@ -20,6 +22,7 @@ const props = defineProps<{
   bid: string | null;
   zone: Zone;
   proposal: Evaluation | null;
+  events: CalendarRow[];
 }>();
 const host = useTemplateRef<HTMLDivElement>('host');
 let chart: IChartApi | undefined;
@@ -109,11 +112,38 @@ function applyBars(): void {
   applyProposal();
 }
 
+/** High-impact releases inside the drawn range, each on the bar that contains it. */
+function eventMarkers(): SeriesMarker<Time>[] {
+  return props.events
+    .filter((row) => row.impact === 'HIGH')
+    .flatMap((row) => {
+      const at = Date.parse(row.latest[0]!.scheduledAt);
+      const bar = props.series?.bars.find(
+        (b) => Date.parse(b.openAt) <= at && at < Date.parse(b.closeAt),
+      );
+      if (!bar) return [];
+      return [
+        {
+          time: (Date.parse(bar.openAt) / 1000 + shift()) as UTCTimestamp,
+          position: 'aboveBar' as const,
+          shape: 'circle' as const,
+          color: color('muted'),
+          text: eventLabel(row.type),
+        },
+      ];
+    });
+}
+/** The library needs markers in time order. */
+const setMarkers = (own: SeriesMarker<Time>[]): void =>
+  markers?.setMarkers(
+    [...eventMarkers(), ...own].sort((a, b) => (a.time as number) - (b.time as number)),
+  );
+
 /** Draws the proposed levels and marks the bar that triggered them. */
 function applyProposal(): void {
   for (const line of proposalLines) candles?.removePriceLine(line);
   proposalLines = [];
-  markers?.setMarkers([]);
+  setMarkers([]);
   const candidate = props.proposal?.evaluation.candidates[0];
   if (!candidate || !candles) return;
   const levels = [
@@ -140,7 +170,7 @@ function applyProposal(): void {
   );
   if (!bar) return;
   const buy = candidate.side === 'BUY';
-  markers?.setMarkers([
+  setMarkers([
     {
       time: (Date.parse(bar.openAt) / 1000 + shift()) as UTCTimestamp,
       position: buy ? 'belowBar' : 'aboveBar',
@@ -200,6 +230,7 @@ onBeforeUnmount(() => {
 watch(() => props.series, applyBars);
 watch(() => props.bid, applyBid);
 watch(() => props.proposal, applyProposal);
+watch(() => props.events, applyProposal);
 watch(() => props.zone, applyBars);
 </script>
 

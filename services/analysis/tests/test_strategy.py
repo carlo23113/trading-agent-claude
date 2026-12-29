@@ -110,6 +110,12 @@ def test_data_that_is_not_fresh_cannot_propose() -> None:
     assert reasons(request) == ["DATA_NOT_FRESH"]
 
 
+def test_a_news_blackout_cannot_propose_and_keeps_its_reasons() -> None:
+    request = rising_pullback(entryBlocks=["NEWS_BLACKOUT", "SOURCES_DISAGREE"])
+    assert evaluate(request).outcome == "NOT_ELIGIBLE"
+    assert reasons(request) == ["NEWS_BLACKOUT", "SOURCES_DISAGREE"]
+
+
 def replace_last(request: dict[str, Any], timeframe: str, **values: str) -> dict[str, Any]:
     return change_bars(request, timeframe, lambda bars: bars[-1].update(values))
 

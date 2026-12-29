@@ -27,6 +27,8 @@ def analyze(request: AnalysisRequest) -> AnalysisResult:
             status, outcome = "NOT_ELIGIBLE", Outcome(reasons=["CODE_CHANGED"])
         elif request.dataStatus != "FRESH":
             status, outcome = "NOT_ELIGIBLE", Outcome(reasons=["DATA_NOT_FRESH"])
+        elif request.entryBlocks:
+            status, outcome = "NOT_ELIGIBLE", Outcome(reasons=request.entryBlocks)
         else:
             outcome = strategy.evaluate(context)
             status = "CANDIDATE" if outcome.candidates else "NO_SETUP"
