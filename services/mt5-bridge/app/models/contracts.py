@@ -149,6 +149,50 @@ class ApprovedIntent(BaseModel):
     ]
 
 
+class Terms(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    commissionPerLotPerSide: Annotated[str, Field(pattern="^\\d{1,3}(\\.\\d{1,2})?$")]
+    leverage: Annotated[str, Field(pattern="^[1-9]\\d{0,2}$")]
+    slippagePoints: Annotated[int, Field(ge=0, le=1000)]
+
+
+class MarketLimits(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    maxQuoteAgeMs: Annotated[int, Field(ge=500, le=60000)]
+    barGraceMs: Annotated[int, Field(ge=1000, le=240000)]
+    maxClockSkewMs: Annotated[int, Field(ge=0, le=10000)]
+
+
+class CalendarLimits(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    maxAgeMs: Annotated[int, Field(ge=60000)]
+    coverageMs: Annotated[int, Field(ge=3600000)]
+    beforeMs: Annotated[int, Field(ge=60000)]
+    afterMs: Annotated[int, Field(ge=60000)]
+    settleMs: Annotated[int, Field(ge=0)]
+    maxRangeRatio: Annotated[float, Field(ge=1.0)]
+    maxSpreadRatio: Annotated[float, Field(gt=0.0)]
+
+
+class ModelLimits(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    timeoutMs: Annotated[int, Field(ge=1, le=60000)]
+    maxToolCalls: Annotated[int, Field(ge=1, le=20)]
+    maxTokens: Annotated[int, Field(ge=1, le=1000000)]
+
+
 class Bar(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -950,6 +994,41 @@ class AnalysisResult(BaseModel):
     evaluations: list[StrategyEvaluation]
 
 
+class BacktestConfig(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+    schemaVersion: Literal["1.0"]
+    seed: Annotated[int, Field(ge=1, le=2147483647)]
+    from_: Annotated[
+        str,
+        Field(
+            alias="from",
+            description="Start of a UTC day",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+        ),
+    ]
+    to: Annotated[
+        str,
+        Field(
+            description="Start of the UTC day after the last one",
+            pattern="^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$",
+        ),
+    ]
+    strategies: Annotated[
+        list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+@\d+\.\d+\.\d+$")]],
+        Field(max_length=20, min_length=1),
+    ]
+    policy: RiskPolicy
+    riskTimeZone: Annotated[str, Field(max_length=64, min_length=1)]
+    startingBalance: Annotated[str, Field(pattern="^[1-9]\\d{0,8}(\\.\\d{1,2})?$")]
+    terms: Terms
+    marketLimits: MarketLimits
+    calendarLimits: CalendarLimits
+    modelLimits: ModelLimits
+
+
 class DecisionRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -978,6 +1057,7 @@ class ContractBundle(BaseModel):
     AnalysisRequest_1: Annotated[AnalysisRequest | None, Field(alias="AnalysisRequest")] = None
     AnalysisResult_1: Annotated[AnalysisResult | None, Field(alias="AnalysisResult")] = None
     ApprovedIntent_1: Annotated[ApprovedIntent | None, Field(alias="ApprovedIntent")] = None
+    BacktestConfig_1: Annotated[BacktestConfig | None, Field(alias="BacktestConfig")] = None
     Bar_1: Annotated[Bar | None, Field(alias="Bar")] = None
     Candidate_1: Annotated[Candidate | None, Field(alias="Candidate")] = None
     Decision_1: Annotated[Decision | None, Field(alias="Decision")] = None

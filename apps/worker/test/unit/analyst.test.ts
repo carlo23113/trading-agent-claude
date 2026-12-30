@@ -1,7 +1,7 @@
 import type { AnalysisRequest, AnalysisResult } from '@xau/contracts';
 import { loadFixture } from '@xau/test-fixtures';
 import { expect, it } from 'vitest';
-import { answerIssue } from '../../src/analyst.js';
+import { answerIssue } from '@xau/trading-domain';
 
 const asOf = '2026-12-01T14:05:01Z';
 const id = { strategyId: 's', version: '1.0.0', codeHash: '0'.repeat(64) };

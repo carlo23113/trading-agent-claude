@@ -1,6 +1,6 @@
 # Threat model
 
-Through Phase 5 there is no broker connection and no paid or external model. Orders exist only inside a
+Through Phase 6 there is no broker connection and no paid or external model. Orders exist only inside a
 simulator, and no endpoint accepts one. This lists what is mitigated now and what each later phase must
 add.
 
@@ -17,6 +17,7 @@ add.
 | Wrong or missing news data   | Two sources must be recent, reach a day ahead and agree; any doubt blocks entries in four layers                     | Real providers; news nobody scheduled is not detected          |
 | Trading after a stop         | Each stop changes a counter that every entry must match, checked under lock by the worker and the database           | A real broker may fill an order already sent                   |
 | Excess risk                  | Limits have fixed ceilings; size is computed by code, never by a model; loss limits stop entries                     | A price gap can lose more than planned                         |
+| Misleading backtest          | Same code as paper trading; later data cannot change earlier trades; finished runs cannot be altered                 | Real price history; the number of ideas tried is not tracked   |
 | Unreviewed strategy change   | Versions are pinned in configuration; changed code under an old version is refused; switches are audited             | Approval by a second person                                    |
 | Prompt injection             | Outside text is removed before the model sees it; six fixed tools, none able to act; any misstep is WAIT             | Test with a real model; short codes from a provider still pass |
 | Service impersonation        | Services bind to loopback; bridge reads need a token                                                                 | mTLS or VPN before any remote bridge                           |

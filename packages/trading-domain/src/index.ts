@@ -5,3 +5,5 @@ export * from './market/index.js';
 export * from './macro/index.js';
 export * from './risk/index.js';
 export * from './paper-broker.js';
+export * from './observe.js';
+export * from './advice.js';

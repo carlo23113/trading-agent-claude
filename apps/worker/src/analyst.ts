@@ -7,6 +7,7 @@ import {
   type StrategyDefinition,
 } from '@xau/contracts';
 import type { StrategyStore } from '@xau/db';
+import { answerIssue } from '@xau/trading-domain';
 import type { DecisionApi } from './decider.js';
 
 /** The analysis service, which only calculates. Its answers are checked, never trusted. */
@@ -72,24 +73,4 @@ export class Analyst {
     if (issue) throw new Error(`Analysis answer refused: ${issue}`);
     return result;
   }
-}
-
-/** Why a well-formed answer still cannot be the answer to this request, or null. */
-export function answerIssue(request: AnalysisRequest, result: AnalysisResult): string | null {
-  if (result.snapshotId !== request.snapshotId || result.asOf !== request.asOf)
-    return 'it is for another snapshot';
-  if (result.evaluations.length !== request.strategies.length)
-    return 'it does not cover exactly the strategies asked for';
-  for (const [n, asked] of request.strategies.entries()) {
-    const got = result.evaluations[n]!;
-    if (got.strategyId !== asked.strategyId || got.strategyVersion !== asked.version)
-      return 'it does not cover exactly the strategies asked for';
-    if ((got.outcome === 'DISABLED') === asked.enabled)
-      return `${asked.strategyId} was answered as if its switch were different`;
-    if (got.outcome === 'CANDIDATE' && request.dataStatus !== 'FRESH')
-      return `${asked.strategyId} proposed a trade on data that is not fresh`;
-    if (got.outcome === 'CANDIDATE' && request.entryBlocks.length > 0)
-      return `${asked.strategyId} proposed a trade while entries are blocked`;
-  }
-  return null;
 }

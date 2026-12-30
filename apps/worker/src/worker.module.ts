@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { AppConfig } from '@xau/config';
 import {
+  BacktestStore,
   CalendarStore,
   createPrisma,
   DecisionStore,
@@ -22,7 +23,9 @@ import {
   SimulatedMarketSource,
 } from '@xau/trading-domain';
 import { Analyst, HttpAnalysisApi } from './analyst.js';
+import { BacktestRunner } from './backtest-runner.js';
 import { CalendarIngestor } from './calendar-ingestor.js';
+import { codeVersion } from './code-version.js';
 import { Decider } from './decider.js';
 import { MarketIngestor } from './market-ingestor.js';
 import { Poller } from './poller.js';
@@ -33,6 +36,7 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
 /** Finding out quickly matters: proposals are valid for 90 seconds. */
 const DECISION_POLL_MS = 1000;
 const TRADING_POLL_MS = 1000;
+const BACKTEST_POLL_MS = 2000;
 
 /** Polls the feed and the calendar, records decisions and trades on paper. No broker can be reached. */
 @Injectable()
@@ -41,6 +45,7 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
   private readonly prisma;
   private readonly pollers: Poller[];
   private readonly trader: Trader;
+  private readonly backtests: BacktestRunner;
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
     const { market, analysis, calendar, llm } = config;
@@ -87,12 +92,18 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
       riskTimeZone: config.riskDayTimezone,
       now: Date.now,
     });
+    this.backtests = new BacktestRunner({
+      store: new BacktestStore(this.prisma),
+      codeVersion: codeVersion(),
+      now: Date.now,
+    });
     // Separate loops, so a slow calendar or model cannot age the price feed.
     this.pollers = [
       new Poller('Economic calendar', () => news.tick(), calendar.pollMs, this.logger),
       new Poller('Market ingestion', () => ingestor.tick(), market.quotePollMs, this.logger),
       new Poller('Decisions', () => decider.tick(), DECISION_POLL_MS, this.logger),
       new Poller('Paper trading', () => this.trader.tick(), TRADING_POLL_MS, this.logger),
+      new Poller('Backtests', () => this.backtests.tick(), BACKTEST_POLL_MS, this.logger),
     ];
   }
 
@@ -103,6 +114,7 @@ export class MarketWorker implements OnApplicationBootstrap, OnApplicationShutdo
     for (const poller of this.pollers) poller.start();
   }
   async onApplicationShutdown(): Promise<void> {
+    this.backtests.stop();
     await Promise.all(this.pollers.map((poller) => poller.stop()));
     await this.trader.release();
     await this.prisma.$disconnect();

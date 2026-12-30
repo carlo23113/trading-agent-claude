@@ -22,6 +22,8 @@ import {
   ACTIVE_INTENTS,
   barOpen,
   canMove,
+  countClose,
+  countEntry,
   DURATION,
   entryBlocks,
   HOUR,
@@ -31,6 +33,7 @@ import {
   lossToStop,
   markEquity,
   MINUTE,
+  newLedger,
   preflight,
   tradingDay,
   type ExecutionResult,
@@ -283,7 +286,7 @@ export class Trader {
                 openedAt: new Date(deal.filledAt),
               },
             });
-            ledger = { ...ledger, entriesToday: ledger.entriesToday + 1 };
+            ledger = countEntry(ledger);
           }
         }
         if (!position) {
@@ -320,12 +323,7 @@ export class Trader {
             }),
           },
         });
-        if (closed)
-          ledger = {
-            ...ledger,
-            consecutiveLosses: pnl.isNegative() ? ledger.consecutiveLosses + 1 : 0,
-            lastCloseAt: Date.parse(deal.filledAt),
-          };
+        if (closed) ledger = countClose(ledger, pnl.toFixed(), Date.parse(deal.filledAt));
       }
 
       const open = await tx.position.findMany({ where: { accountId, status: { not: 'CLOSED' } } });
@@ -723,15 +721,6 @@ export class Trader {
   }
 }
 
-const newLedger = (equity: string, day: string): Ledger => ({
-  tradingDay: day,
-  baselineEquity: equity,
-  peakEquity: equity,
-  equity,
-  entriesToday: 0,
-  consecutiveLosses: 0,
-  lastCloseAt: null,
-});
 const toLedger = (row: Prisma.RiskLedgerGetPayload<object>): Ledger => ({
   tradingDay: row.tradingDay,
   baselineEquity: row.baselineEquity.toFixed(),

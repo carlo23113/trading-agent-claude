@@ -257,6 +257,9 @@ importers:
       '@xau/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@xau/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
       '@xau/trading-domain':
         specifier: workspace:*
         version: link:../../packages/trading-domain
@@ -343,6 +346,9 @@ importers:
       '@vue/test-utils':
         specifier: 2.6.0
         version: 2.6.0(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3))
+      '@xau/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
@@ -376,6 +382,9 @@ importers:
       '@xau/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@xau/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
       '@xau/trading-domain':
         specifier: workspace:*
         version: link:../../packages/trading-domain
@@ -461,6 +470,34 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  packages/replay:
+    dependencies:
+      '@xau/config':
+        specifier: workspace:*
+        version: link:../config
+      '@xau/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xau/trading-domain':
+        specifier: workspace:*
+        version: link:../trading-domain
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@xau/test-fixtures':
+        specifier: workspace:*
+        version: link:../test-fixtures
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(happy-dom@21.0.4)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4))
 
   packages/test-fixtures:
     devDependencies:

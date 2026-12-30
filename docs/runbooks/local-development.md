@@ -89,6 +89,20 @@ nothing resumes by itself. Use **Trading** in the dashboard.
   starting balance is used only when the account is first created.
 - **Order "Unclear, being checked":** leave it. The worker looks the order up and never sends it twice.
 
+## Backtests
+
+**Backtests** in the dashboard replays a past period with your current strategies, costs and limits. It
+never touches an account. Each M5 bar takes about 10 to 20 ms, so a month takes a few minutes and a year
+about half an hour. The worker runs it in a separate process, and restarting the worker ends it.
+
+`pnpm backtest --from 2026-06-01 --to 2026-12-01 --out folder` does the same without the database, using
+the example limits. `--to` is not included in the period. The analysis service must be running.
+
+- **Reading a result:** look at TEST, and at the number of trades first. Below 30 it says very little.
+- **Same settings, same report.** The report hash must match when a run is repeated.
+- **Write the plan first.** Put the question and pass criteria in `docs/research/` before running.
+- **A failed run is kept** with its reason and is never restarted by itself.
+
 ## Economic calendar
 
 The worker reads two simulated calendars every minute. Their dates and figures are invented. New

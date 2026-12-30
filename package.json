@@ -16,6 +16,7 @@
     "db:migrate:deploy": "pnpm --filter @xau/db db:migrate:deploy",
     "db:seed:fixtures": "pnpm build:libs && pnpm --filter @xau/api db:seed",
     "replay:verify": "pnpm build:libs && node apps/worker/dist/replay-cli.js",
+    "backtest": "pnpm build:libs && node apps/worker/dist/backtest-cli.js",
     "dev": "node scripts/dev/run.mjs",
     "lint": "eslint . && prettier --check . && node scripts/verify/py.mjs lint",
     "format": "prettier --write . && node scripts/verify/py.mjs format",

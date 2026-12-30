@@ -9,6 +9,7 @@ const links = [
   { to: '/proposals', label: 'Proposals' },
   { to: '/decisions', label: 'Decisions' },
   { to: '/trading', label: 'Trading' },
+  { to: '/backtests', label: 'Backtests' },
   { to: '/calendar', label: 'Calendar' },
 ];
 

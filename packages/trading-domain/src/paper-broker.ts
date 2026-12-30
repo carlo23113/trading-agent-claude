@@ -74,8 +74,12 @@ export class PaperBroker {
     this.state.pricedAt = quote.brokerAt;
   }
 
-  /** Catches up over a time without quotes. If a bar reached both levels, the stop is assumed. */
-  onBar(bar: Bar): void {
+  /**
+   * Catches up over a time without quotes. If a bar reached both levels, the stop is assumed.
+   * `stopOnly` is for a bar that began before the position did: its extremes may be older than the
+   * entry, so a loss is believed and a win is not.
+   */
+  onBar(bar: Bar, stopOnly = false): void {
     const spread = new Decimal(this.instrument.point).times(bar.spreadPoints);
     for (const p of [...this.state.positions]) {
       const buy = p.side === 'BUY';
@@ -85,7 +89,11 @@ export class PaperBroker {
       if (p.stopLoss !== null && (buy ? low.lte(p.stopLoss) : high.gte(p.stopLoss))) {
         const level = buy ? Decimal.min(open, p.stopLoss) : Decimal.max(open, p.stopLoss);
         this.close(p, p.quantity, this.worse(level, buy), 'STOP_LOSS', bar.closeAt, null);
-      } else if (p.takeProfit !== null && (buy ? high.gte(p.takeProfit) : low.lte(p.takeProfit)))
+      } else if (
+        !stopOnly &&
+        p.takeProfit !== null &&
+        (buy ? high.gte(p.takeProfit) : low.lte(p.takeProfit))
+      )
         this.close(p, p.quantity, new Decimal(p.takeProfit), 'TAKE_PROFIT', bar.closeAt, null);
     }
     this.state.pricedAt = bar.closeAt;

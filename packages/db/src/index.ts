@@ -7,3 +7,4 @@ export { PrismaClient, type Prisma } from './generated/prisma/client.js';
 export * from './conditions.js';
 export * from './controls.js';
 export * from './paper-adapter.js';
+export * from './backtest-store.js';

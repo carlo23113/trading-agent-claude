@@ -8,6 +8,7 @@
   --color-panel: light-dark(#ffffff, #1b1a17);
   --color-line: light-dark(#ddd8cc, #35322c);
   --color-gold: light-dark(#8a6400, #e0b34a);
+  --color-series: light-dark(#8a6400, #c2952f);
   --color-good: light-dark(#1f6b3a, #6fcf8f);
   --color-bad: light-dark(#a8281c, #ff8f80);
 }

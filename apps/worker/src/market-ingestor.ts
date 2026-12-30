@@ -1,18 +1,15 @@
 import { parseContract, type AnalysisRequest, type Bar, type Quote } from '@xau/contracts';
 import type { CalendarStore, Feed, MarketStore, StoredInstrument } from '@xau/db';
 import {
-  assessMacro,
-  assessMarket,
   buildSnapshot,
   DAY,
   DURATION,
-  entryBlocks,
   findMissing,
   HISTORY_DAYS,
   HOUR,
   instrumentRefusals,
-  isSettled,
   iso,
+  observe,
   recentExpectedOpens,
   TIMEFRAMES,
   WINDOW,
@@ -146,29 +143,26 @@ export class MarketIngestor {
       bars[tf] = await store.loadBars(tf, from, asOf, instrument.spec.digits);
     }
     const missing = findMissing((tf) => present[tf], asOf);
-    const health = assessMarket({ now: asOf, quote, feedFailing: false, missing, limits });
     const { calendar } = this.options;
-    const macro = assessMacro({
-      id: randomUUID(),
+    const id = randomUUID();
+    const { health, macro, request } = observe({
+      snapshotId: id,
+      macroId: randomUUID(),
       asOf,
-      required: calendar.required,
-      sources: await calendar.store.sources(calendar.required),
-      events: await calendar.store.versions(calendar.required, asOf),
-      settled: isSettled(bars.M5, quote, health, calendar.limits),
-      limits: calendar.limits,
+      quote,
+      instrument: instrument.spec,
+      bars,
+      missing,
+      marketLimits: limits,
+      calendar: {
+        required: calendar.required,
+        sources: await calendar.store.sources(calendar.required),
+        events: await calendar.store.versions(calendar.required, asOf),
+        limits: calendar.limits,
+      },
       sha256,
     });
-    const id = randomUUID();
-    const analysis = await this.analyze({
-      schemaVersion: '1.0',
-      snapshotId: id,
-      asOf: iso(asOf),
-      dataStatus: health.status === 'FRESH' ? 'FRESH' : 'NOT_FRESH',
-      entryBlocks: entryBlocks(macro),
-      instrument: instrument.spec,
-      quote,
-      bars: TIMEFRAMES.flatMap((tf) => bars[tf]),
-    });
+    const analysis = await this.analyze(request);
     // Try again within the same grace period; after that, record a snapshot without features.
     if (!analysis && asOf - trigger <= limits.barGraceMs) return;
     const snapshot = buildSnapshot({

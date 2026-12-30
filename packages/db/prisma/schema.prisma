@@ -41,6 +41,7 @@ model User {
   disabledAt   DateTime?       @map("disabled_at") @db.Timestamptz(6)
   sessions     Session[]
   accounts     BrokerAccount[]
+  backtests    BacktestRun[]
 
   @@map("users")
 }
@@ -684,4 +685,77 @@ model SimulatorAccount {
   account         BrokerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@map("simulator_accounts")
+}
+
+/// Describes data that can be rebuilt exactly. The checksum is of the data, not of this row.
+model Dataset {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  uri       String
+  checksum  String
+  source    String
+  fromAt    DateTime      @map("from_at") @db.Timestamptz(6)
+  toAt      DateTime      @map("to_at") @db.Timestamptz(6)
+  manifest  Json
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  runs      BacktestRun[]
+
+  @@unique([uri, checksum])
+  @@map("datasets")
+}
+
+enum BacktestState {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// Belongs to a user, not to an account: nothing here is a position or a balance.
+model BacktestRun {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  ownerId     String          @map("owner_id") @db.Uuid
+  state       BacktestState   @default(QUEUED)
+  /// The BacktestConfig contract.
+  config      Json
+  configHash  String          @map("config_hash")
+  progressPct Int             @default(0) @map("progress_pct")
+  /// Renewed while working. A run whose worker died stops renewing.
+  heartbeatAt DateTime?       @map("heartbeat_at") @db.Timestamptz(6)
+  datasetId   String?         @map("dataset_id") @db.Uuid
+  codeVersion String?         @map("code_version")
+  report      Json?
+  reportHash  String?         @map("report_hash")
+  error       String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  finishedAt  DateTime?       @map("finished_at") @db.Timestamptz(6)
+  owner       User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  dataset     Dataset?        @relation(fields: [datasetId], references: [id], onDelete: Restrict)
+  trades      BacktestTrade[]
+
+  @@index([ownerId, id])
+  @@index([state])
+  @@map("backtest_runs")
+}
+
+model BacktestTrade {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  runId       String      @map("run_id") @db.Uuid
+  segment     String
+  chooser     String
+  ordinal     Int
+  side        TradeSide
+  quantity    Decimal     @db.Decimal(24, 10)
+  entryAt     DateTime    @map("entry_at") @db.Timestamptz(6)
+  entryPrice  Decimal     @map("entry_price") @db.Decimal(24, 10)
+  exitAt      DateTime    @map("exit_at") @db.Timestamptz(6)
+  exitPrice   Decimal     @map("exit_price") @db.Decimal(24, 10)
+  initialRisk Decimal     @map("initial_risk") @db.Decimal(24, 10)
+  netPnl      Decimal     @map("net_pnl") @db.Decimal(24, 10)
+  exitReason  String      @map("exit_reason")
+  /// The whole trade, with its costs.
+  document    Json
+  run         BacktestRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, segment, chooser, ordinal])
+  @@map("backtest_trades")
 }

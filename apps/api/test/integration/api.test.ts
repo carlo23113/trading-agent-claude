@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { loadConfig } from '@xau/config';
 import { parseContract, type Decision, type StrategyEvaluation } from '@xau/contracts';
 import {
+  BacktestStore,
   CalendarStore,
   createPrisma,
   DecisionStore,
@@ -47,7 +48,7 @@ const start = async (cfg = config) => {
 };
 const reset = () =>
   prisma.$executeRawUnsafe(
-    'TRUNCATE audit_events, control_state, broker_accounts, sessions, users, macro_snapshots, calendar_sources, economic_events, economic_event_versions, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
+    'TRUNCATE backtest_trades, backtest_runs, datasets, audit_events, control_state, broker_accounts, sessions, users, macro_snapshots, calendar_sources, economic_events, economic_event_versions, strategies, market_snapshots, quotes, bars, instrument_specs, market_feeds CASCADE',
   );
 const createAccount = (owner: string, identifier: string, mode: 'PAPER' | 'DEMO' = 'PAPER') =>
   prisma.brokerAccount.create({
@@ -745,6 +746,119 @@ describe('controls', () => {
   it('has no route that takes an order', async () => {
     for (const path of ['orders', 'positions', 'deals', 'controls/open', 'controls/buy'])
       await post(path, { side: 'BUY', quantity: '1' }).expect(404);
+  });
+});
+
+describe('backtests', () => {
+  let cookie: string;
+  const http = () => request(app.getHttpServer());
+  const create = (body: object = { from: '2026-09-01', to: '2026-10-01' }) =>
+    http()
+      .post('/api/v1/backtests')
+      .set('Cookie', cookie)
+      .set('Origin', config.webOrigin)
+      .send(body);
+  const get = (path = '') => http().get(`/api/v1/backtests${path}`).set('Cookie', cookie);
+  const finish = async (id: string) => {
+    const store = new BacktestStore(prisma);
+    await store.claim(Date.now(), 'abc');
+    const dataset = {
+      uri: 'simulated://test',
+      checksum: 'a'.repeat(64),
+      source: 'SIMULATED',
+      from: '2026-09-01T00:00:00.000Z',
+      to: '2026-10-01T00:00:00.000Z',
+    };
+    const report = { kind: 'HYPOTHETICAL_BACKTEST' };
+    const trade = {
+      segment: 'TEST',
+      chooser: 'RULE',
+      ordinal: 1,
+      side: 'BUY' as const,
+      quantity: '0.04',
+      entryAt: '2026-09-25T08:00:03.000Z',
+      entryPrice: '4000.25',
+      exitAt: '2026-09-25T09:00:00.000Z',
+      exitPrice: '3994.95',
+      initialRisk: '21.60',
+      netPnl: '-21.48',
+      exitReason: 'STOP_LOSS',
+      costs: { commission: '0.28', spread: '0.80', slippage: '0.40' },
+    };
+    const result = { dataset, report, reportHash: 'b'.repeat(64), trades: [trade] };
+    await store.succeed(id, result, Date.now());
+  };
+
+  beforeEach(async () => {
+    await prisma.$transaction((tx) => initPaperAccount(tx, accountId, '10000.00'));
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+  });
+
+  it('queues a run with the settings and limits of this moment', async () => {
+    const { body } = await create().expect(201);
+    expect(body).toMatchObject({ state: 'QUEUED', source: 'SIMULATED', progressPct: 0 });
+    const detail = (await get(`/${body.id}`).expect(200)).body;
+    expect(detail.config).toMatchObject({
+      from: '2026-09-01T00:00:00.000Z',
+      policy: EXAMPLE_RISK_POLICY,
+      strategies: config.analysis.enabledStrategies,
+      terms: config.paper.terms,
+    });
+    expect(detail).toMatchObject({ report: null, reportHash: null, testLooks: 0 });
+    expect(await prisma.auditEvent.count({ where: { eventType: 'backtest.requested' } })).toBe(1);
+  });
+  it('runs one at a time', async () => {
+    const answers = await Promise.all([create(), create()]);
+    expect(answers.map((a) => a.status).sort()).toEqual([201, 409]);
+    expect(await prisma.backtestRun.count()).toBe(1);
+  });
+  it('refuses periods it cannot judge', async () => {
+    const tomorrow = new Date(Date.now() + 2 * DAY).toISOString().slice(0, 10);
+    for (const body of [
+      { from: '2026-09-01', to: '2026-09-20' },
+      { from: '2025-01-01', to: '2026-10-01' },
+      { from: '2026-10-01', to: '2026-09-01' },
+      { from: '2026-09-01', to: tomorrow },
+      { from: '2026-09-01T00:00:00Z', to: '2026-10-01' },
+      { from: '2026-09-01', to: '2026-10-01', seed: 5 },
+      {},
+    ])
+      await create(body).expect(422);
+    expect(await prisma.backtestRun.count()).toBe(0);
+  });
+  it('returns the report and the trades, and counts looks at a test period', async () => {
+    const first = (await create().expect(201)).body.id;
+    await get(`/${first}/report.json`).expect(404);
+    await finish(first);
+    const second = (await create().expect(201)).body.id;
+    await finish(second);
+    expect((await get(`/${second}`).expect(200)).body.testLooks).toBe(2);
+    expect((await get(`/${first}/report.json`).expect(200)).body).toEqual({
+      reportHash: 'b'.repeat(64),
+      codeVersion: 'abc',
+      report: { kind: 'HYPOTHETICAL_BACKTEST' },
+    });
+    const csv = await get(`/${first}/trades.csv`).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text.split('\n')[1]).toMatch(/^TEST,RULE,1,BUY,0\.04,.*,0\.28,0\.80,0\.40$/);
+    expect((await get().expect(200)).body.map((r: { id: string }) => r.id)).toEqual([
+      second,
+      first,
+    ]);
+  });
+  it('hides runs of other owners, and refuses viewers and other origins', async () => {
+    const { id } = (await create().expect(201)).body;
+    const other = await prisma.user.create({
+      data: { email: 'other@example.test', passwordHash, role: 'OWNER' },
+    });
+    await prisma.backtestRun.create({ data: { ownerId: other.id, config: {}, configHash: 'x' } });
+    expect((await get().expect(200)).body).toHaveLength(1);
+    cookie = (await login('other@example.test').expect(200)).headers['set-cookie']![0]!;
+    for (const path of ['', '/report.json', '/trades.csv']) await get(`/${id}${path}`).expect(404);
+    await http().post('/api/v1/backtests').set('Cookie', cookie).send({}).expect(403);
+    await prisma.user.update({ where: { id: other.id }, data: { role: 'VIEWER' } });
+    await create().expect(403);
+    await http().get('/api/v1/backtests').expect(401);
   });
 });
 

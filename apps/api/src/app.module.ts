@@ -12,6 +12,7 @@ import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthGuard, OriginGuard } from './modules/auth/auth.guards.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { StartupPauseService } from './modules/controls/startup-pause.service.js';
+import { BacktestsController } from './modules/backtests/backtests.controller.js';
 import { CalendarController } from './modules/calendar/calendar.controller.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { MarketController } from './modules/market/market.controller.js';
@@ -35,6 +36,7 @@ export class AppModule {
         StrategiesController,
         DecisionsController,
         TradingController,
+        BacktestsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },

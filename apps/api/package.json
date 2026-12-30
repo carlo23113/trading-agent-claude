@@ -23,6 +23,7 @@
     "@xau/config": "workspace:*",
     "@xau/contracts": "workspace:*",
     "@xau/db": "workspace:*",
+    "@xau/replay": "workspace:*",
     "@xau/trading-domain": "workspace:*",
     "argon2": "0.45.3",
     "cookie-parser": "1.4.7",

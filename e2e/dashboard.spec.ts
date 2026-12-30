@@ -48,6 +48,23 @@ test('overview shows simulated PAPER, service health and no invented figures', a
   await expect(page.getByTestId('check-database')).toHaveText('unknown');
 });
 
+test('a backtest can be started, and only one at a time', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('link', { name: 'Backtests' }).click();
+  await expect(page.getByTestId('backtest-origin')).toContainText('random');
+  await page.waitForLoadState('networkidle');
+  const press = page.getByRole('button', { name: 'Run backtest' });
+  await page.getByLabel('First day (UTC)').fill('2026-09-01');
+  await page.getByLabel('Last day (UTC)').fill('2026-09-10');
+  await press.click();
+  await expect(page.getByRole('alert')).toContainText('28 to 366 days');
+  // It works in the background while the other tests run. The last test reads the result.
+  await page.getByLabel('Last day (UTC)').fill('2026-09-28');
+  await press.click();
+  await expect(page.getByTestId('backtests')).toContainText(/Waiting|Running/);
+  await expect(press).toBeDisabled();
+});
+
 test('chart draws stored bars and labels their origin', async ({ page }) => {
   await signIn(page);
   await page.getByRole('link', { name: 'Chart' }).click();
@@ -223,11 +240,31 @@ test('offers no way to trade or enable live mode', async ({ page }) => {
   await expect(page.getByTestId('ledger')).toBeVisible();
   await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /buy|sell|order/i })).toHaveCount(0);
-  for (const path of ['/', '/chart', '/proposals', '/decisions', '/calendar']) {
+  for (const path of ['/', '/chart', '/proposals', '/decisions', '/backtests', '/calendar']) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /buy|sell|start|trade/i })).toHaveCount(0);
   }
+});
+
+test('a finished backtest is explained, with its limits and downloads', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  await page.goto('/backtests');
+  const report = page.getByRole('link', { name: '1 Sept 2026 to 28 Sept 2026' });
+  await expect(report).toBeVisible({ timeout: 200_000 });
+  await report.click();
+  await expect(page.getByTestId('warnings')).toContainText('randomly generated');
+  await expect(page.getByTestId('compare').getByRole('row')).toHaveCount(3);
+  await expect(page.getByTestId('stress').getByRole('row')).toHaveCount(6);
+  await page.getByText('First half', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^First half/ })).toBeVisible();
+  await page.getByRole('img', { name: /Simulated equity/ }).hover();
+  await expect(page.getByTestId('equity-readout')).toContainText('$');
+  if (process.env['SHOT'])
+    await page.screenshot({ path: `${process.env['SHOT']}-backtest.png`, fullPage: true });
+  const csv = await page.getByRole('link', { name: 'Trades (CSV)' }).getAttribute('href');
+  expect(await (await page.request.get(csv!)).text()).toMatch(/^segment,chooser,ordinal,side/);
 });
 
 test('signing out ends the session', async ({ page }) => {

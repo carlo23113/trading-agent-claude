@@ -4,6 +4,7 @@ import type {
   AnalysisRequest,
   AnalysisResult,
   ApprovedIntent,
+  BacktestConfig,
   Bar,
   Candidate,
   Decision,
@@ -25,6 +26,7 @@ export interface ContractMap {
   AnalysisRequest: AnalysisRequest;
   AnalysisResult: AnalysisResult;
   ApprovedIntent: ApprovedIntent;
+  BacktestConfig: BacktestConfig;
   Bar: Bar;
   Candidate: Candidate;
   Decision: Decision;
@@ -330,6 +332,107 @@ export const schemas: Record<ContractName, object> = {
         format: 'date-time',
         pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$',
         description: 'UTC instant, RFC 3339 with Z suffix',
+      },
+    },
+  },
+  BacktestConfig: {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: 'https://xau.local/schemas/v1/BacktestConfig.schema.json',
+    title: 'BacktestConfig',
+    description:
+      "Everything that decides a backtest's result. Equal configurations must give equal reports.",
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'schemaVersion',
+      'seed',
+      'from',
+      'to',
+      'strategies',
+      'policy',
+      'riskTimeZone',
+      'startingBalance',
+      'terms',
+      'marketLimits',
+      'calendarLimits',
+      'modelLimits',
+    ],
+    properties: {
+      schemaVersion: { type: 'string', const: '1.0' },
+      seed: { type: 'integer', minimum: 1, maximum: 2147483647 },
+      from: {
+        type: 'string',
+        format: 'date-time',
+        pattern: '^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$',
+        description: 'Start of a UTC day',
+      },
+      to: {
+        type: 'string',
+        format: 'date-time',
+        pattern: '^\\d{4}-\\d{2}-\\d{2}T00:00:00\\.000Z$',
+        description: 'Start of the UTC day after the last one',
+      },
+      strategies: {
+        type: 'array',
+        items: { type: 'string', pattern: '^[a-z0-9_]+@\\d+\\.\\d+\\.\\d+$' },
+        minItems: 1,
+        maxItems: 20,
+        uniqueItems: true,
+      },
+      policy: { $ref: 'RiskPolicy.schema.json' },
+      riskTimeZone: { type: 'string', minLength: 1, maxLength: 64 },
+      startingBalance: { type: 'string', pattern: '^[1-9]\\d{0,8}(\\.\\d{1,2})?$' },
+      terms: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['commissionPerLotPerSide', 'leverage', 'slippagePoints'],
+        properties: {
+          commissionPerLotPerSide: { type: 'string', pattern: '^\\d{1,3}(\\.\\d{1,2})?$' },
+          leverage: { type: 'string', pattern: '^[1-9]\\d{0,2}$' },
+          slippagePoints: { type: 'integer', minimum: 0, maximum: 1000 },
+        },
+      },
+      marketLimits: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['maxQuoteAgeMs', 'barGraceMs', 'maxClockSkewMs'],
+        properties: {
+          maxQuoteAgeMs: { type: 'integer', minimum: 500, maximum: 60000 },
+          barGraceMs: { type: 'integer', minimum: 1000, maximum: 240000 },
+          maxClockSkewMs: { type: 'integer', minimum: 0, maximum: 10000 },
+        },
+      },
+      calendarLimits: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'maxAgeMs',
+          'coverageMs',
+          'beforeMs',
+          'afterMs',
+          'settleMs',
+          'maxRangeRatio',
+          'maxSpreadRatio',
+        ],
+        properties: {
+          maxAgeMs: { type: 'integer', minimum: 60000 },
+          coverageMs: { type: 'integer', minimum: 3600000 },
+          beforeMs: { type: 'integer', minimum: 60000 },
+          afterMs: { type: 'integer', minimum: 60000 },
+          settleMs: { type: 'integer', minimum: 0 },
+          maxRangeRatio: { type: 'number', minimum: 1 },
+          maxSpreadRatio: { type: 'number', exclusiveMinimum: 0 },
+        },
+      },
+      modelLimits: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['timeoutMs', 'maxToolCalls', 'maxTokens'],
+        properties: {
+          timeoutMs: { type: 'integer', minimum: 1, maximum: 60000 },
+          maxToolCalls: { type: 'integer', minimum: 1, maximum: 20 },
+          maxTokens: { type: 'integer', minimum: 1, maximum: 1000000 },
+        },
       },
     },
   },

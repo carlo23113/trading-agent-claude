@@ -2,7 +2,7 @@ import type { StrategyEvaluation } from '@xau/contracts';
 import type { Undecided } from '@xau/db';
 import { loadFixture } from '@xau/test-fixtures';
 import { expect, it } from 'vitest';
-import { mustWait } from '../../src/decider.js';
+import { mustWait } from '@xau/trading-domain';
 
 const candidate = loadFixture('candidate') as { expiresAt: string };
 const at = Date.parse(candidate.expiresAt) - 30_000;

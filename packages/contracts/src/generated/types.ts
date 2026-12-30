@@ -133,6 +133,53 @@ export interface ApprovedIntent {
   expiresAt: string;
 }
 /**
+ * Everything that decides a backtest's result. Equal configurations must give equal reports.
+ */
+export interface BacktestConfig {
+  schemaVersion: '1.0';
+  seed: number;
+  /**
+   * Start of a UTC day
+   */
+  from: string;
+  /**
+   * Start of the UTC day after the last one
+   */
+  to: string;
+  /**
+   * @minItems 1
+   * @maxItems 20
+   */
+  strategies: string[];
+  policy: RiskPolicy;
+  riskTimeZone: string;
+  startingBalance: string;
+  terms: {
+    commissionPerLotPerSide: string;
+    leverage: string;
+    slippagePoints: number;
+  };
+  marketLimits: {
+    maxQuoteAgeMs: number;
+    barGraceMs: number;
+    maxClockSkewMs: number;
+  };
+  calendarLimits: {
+    maxAgeMs: number;
+    coverageMs: number;
+    beforeMs: number;
+    afterMs: number;
+    settleMs: number;
+    maxRangeRatio: number;
+    maxSpreadRatio: number;
+  };
+  modelLimits: {
+    timeoutMs: number;
+    maxToolCalls: number;
+    maxTokens: number;
+  };
+}
+/**
  * OHLC bar. availableAt is the earliest instant a decision may use it.
  */
 export interface Bar {

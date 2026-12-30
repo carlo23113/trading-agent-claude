@@ -400,6 +400,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/backtests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BacktestsController_list'];
+    put?: never;
+    post: operations['BacktestsController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/backtests/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BacktestsController_one'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/backtests/{id}/report.json': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BacktestsController_report'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/backtests/{id}/trades.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BacktestsController_trades'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1143,6 +1207,148 @@ export interface components {
     ReviewDto: {
       password: string;
       note: string;
+    };
+    BacktestDto: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      state: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+      /**
+       * @description Origin of the prices
+       * @enum {string}
+       */
+      source: 'SIMULATED';
+      /** Format: date-time */
+      from: string;
+      /** Format: date-time */
+      to: string;
+      progressPct: number;
+      error: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      finishedAt: string | null;
+    };
+    NewBacktestDto: {
+      /**
+       * Format: date
+       * @example 2026-06-01
+       */
+      from: string;
+      /**
+       * Format: date
+       * @description Not included
+       */
+      to: string;
+    };
+    BacktestDetailDto: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      state: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+      /**
+       * @description Origin of the prices
+       * @enum {string}
+       */
+      source: 'SIMULATED';
+      /** Format: date-time */
+      from: string;
+      /** Format: date-time */
+      to: string;
+      progressPct: number;
+      error: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      finishedAt: string | null;
+      /** @description Everything that decides a backtest's result. Equal configurations must give equal reports. */
+      config: {
+        /** @constant */
+        schemaVersion: '1.0';
+        seed: number;
+        /**
+         * Format: date-time
+         * @description Start of a UTC day
+         */
+        from: string;
+        /**
+         * Format: date-time
+         * @description Start of the UTC day after the last one
+         */
+        to: string;
+        strategies: string[];
+        /** @description Reviewed limits for one account. Every limit is required; there are no defaults. */
+        policy: {
+          /** @constant */
+          schemaVersion: '1.0';
+          /** @description Non-negative decimal string */
+          riskPerTradePct: string;
+          /** @description Non-negative decimal string */
+          maxAggregateOpenRiskPct: string;
+          /** @description Non-negative decimal string */
+          maxDailyLossPct: string;
+          /** @description Non-negative decimal string */
+          maxDrawdownPct: string;
+          /** @description More than one is not supported in v1 */
+          maxOpenPositions: number;
+          maxEntriesPerDay: number;
+          maxConsecutiveLosses: number;
+          /** @description After any close */
+          cooldownMinutes: number;
+          /** @description Non-negative decimal string */
+          minNetRewardRisk: string;
+          maxSpreadPoints: number;
+          maxSlippagePoints: number;
+          /** @description Non-negative decimal string */
+          maxQuantity: string;
+          /** @description Non-negative decimal string */
+          maxLeverage: string;
+          /** @description Non-negative decimal string */
+          minFreeMarginPct: string;
+          maxDecisionAgeMs: number;
+          /** @constant */
+          allowStopWidening: false;
+          /** @constant */
+          allowAveragingDown: false;
+          /** @constant */
+          allowPyramiding: false;
+        };
+        riskTimeZone: string;
+        startingBalance: string;
+        terms: {
+          commissionPerLotPerSide: string;
+          leverage: string;
+          slippagePoints: number;
+        };
+        marketLimits: {
+          maxQuoteAgeMs: number;
+          barGraceMs: number;
+          maxClockSkewMs: number;
+        };
+        calendarLimits: {
+          maxAgeMs: number;
+          coverageMs: number;
+          beforeMs: number;
+          afterMs: number;
+          settleMs: number;
+          maxRangeRatio: number;
+          maxSpreadRatio: number;
+        };
+        modelLimits: {
+          timeoutMs: number;
+          maxToolCalls: number;
+          maxTokens: number;
+        };
+      };
+      /** @description Commit that produced the report */
+      codeVersion: string | null;
+      reportHash: string | null;
+      /** @description Finished runs, this one included, that used any part of its TEST period */
+      testLooks: number;
+      /** @description BacktestReport from @xau/replay */
+      report: {
+        [key: string]: unknown;
+      } | null;
     };
   };
   responses: never;
@@ -2295,6 +2501,209 @@ export interface operations {
         };
       };
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  BacktestsController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BacktestDto'][];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  BacktestsController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewBacktestDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BacktestDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  BacktestsController_one: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BacktestDetailDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  BacktestsController_report: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  BacktestsController_trades: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      404: {
         headers: {
           [name: string]: unknown;
         };

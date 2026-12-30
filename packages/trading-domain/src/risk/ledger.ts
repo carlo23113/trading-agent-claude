@@ -22,6 +22,27 @@ export function tradingDay(at: number, timeZone: string): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(at);
 }
 
+export const newLedger = (equity: string, day: string): Ledger => ({
+  tradingDay: day,
+  baselineEquity: equity,
+  peakEquity: equity,
+  equity,
+  entriesToday: 0,
+  consecutiveLosses: 0,
+  lastCloseAt: null,
+});
+
+export const countEntry = (ledger: Ledger): Ledger => ({
+  ...ledger,
+  entriesToday: ledger.entriesToday + 1,
+});
+/** A fully closed position. Its result is after commission; only a real loss counts as one. */
+export const countClose = (ledger: Ledger, pnl: string, at: number): Ledger => ({
+  ...ledger,
+  consecutiveLosses: new Decimal(pnl).isNegative() ? ledger.consecutiveLosses + 1 : 0,
+  lastCloseAt: at,
+});
+
 /** Applies marked equity. A new day resets the daily counters once; the peak never resets here. */
 export function markEquity(ledger: Ledger, equity: string, day: string): Ledger {
   const marked = {

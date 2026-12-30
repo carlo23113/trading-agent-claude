@@ -1,11 +1,14 @@
-import {
-  parseContract,
-  type Decision,
-  type DecisionRequest,
-  type DecisionRun,
-} from '@xau/contracts';
+import { parseContract, type DecisionRequest, type DecisionRun } from '@xau/contracts';
 import type { DecisionStore, Undecided } from '@xau/db';
-import { entryBlocks, HOUR, MINUTE } from '@xau/trading-domain';
+import {
+  chosen,
+  decisionIssue,
+  decisionRequest,
+  HOUR,
+  MINUTE,
+  mustWait,
+  wait,
+} from '@xau/trading-domain';
 
 /** Asks the model, through the analysis service. The answer is checked, never trusted. */
 export interface DecisionApi {
@@ -22,8 +25,6 @@ export interface DeciderOptions {
 
 /** Longer than any allowed model timeout, so a run this old has nobody waiting for it. */
 const ABANDONED_AFTER = MINUTE;
-/** Too little time left to be worth asking. */
-const MIN_TIME = 1000;
 
 /**
  * Turns each snapshot into exactly one recorded decision. The result is advice: nothing here, and
@@ -62,7 +63,12 @@ export class Decider {
       await store.finish(runId, { status: 'SKIPPED', errorCode: null, decision, run: null, at });
       return;
     }
-    const request = this.request(item, runId);
+    const request = decisionRequest(
+      { ...item, macro: item.macro! },
+      runId,
+      this.options.limits,
+      now(),
+    );
     const fail = (errorCode: string, run: DecisionRun | null) =>
       store.finish(runId, {
         status: 'FAILED',
@@ -97,74 +103,4 @@ export class Decider {
       at,
     });
   }
-
-  private request({ snapshot, macro, evaluations }: Undecided, runId: string): DecisionRequest {
-    const { limits, now } = this.options;
-    const at = now();
-    const open = evaluations.filter((e) => e.candidates.some((c) => timeLeft(c, at) > MIN_TIME));
-    const left = Math.max(...open.flatMap((e) => e.candidates.map((c) => timeLeft(c, at))));
-    return parseContract('DecisionRequest', {
-      schemaVersion: '1.0',
-      runId,
-      snapshot,
-      macro,
-      evaluations: open,
-      // Never think for longer than the proposals stay valid.
-      limits: { ...limits, timeoutMs: Math.min(limits.timeoutMs, left) },
-    });
-  }
-}
-
-const timeLeft = (c: { expiresAt: string }, at: number): number => Date.parse(c.expiresAt) - at;
-const chosen = (request: DecisionRequest, run: DecisionRun) =>
-  request.evaluations
-    .flatMap((e) => e.candidates)
-    .find((c) => c.candidateId === run.decision.candidateId);
-
-const wait = (
-  snapshotId: string,
-  reasonCode: Decision['reasonCode'],
-  summary: string,
-): Decision => ({
-  schemaVersion: '1.0',
-  action: 'WAIT',
-  snapshotId,
-  candidateId: null,
-  evidenceIds: [],
-  reasonCode,
-  summary,
-});
-
-/** Why the rules alone already require waiting, which no model may be asked to reconsider. */
-export function mustWait(
-  { snapshot, macro, evaluations }: Undecided,
-  at: number,
-): [Decision['reasonCode'], string] | null {
-  if (snapshot.status !== 'FRESH' || !macro)
-    return ['DATA_UNAVAILABLE', 'The market data or calendar was incomplete or out of date.'];
-  if (entryBlocks(macro).length > 0) return ['NEWS_RISK', 'New entries were blocked by news.'];
-  const candidates = evaluations.flatMap((e) => e.candidates);
-  if (candidates.length === 0) return ['NO_SETUP', 'No strategy proposed a trade.'];
-  if (!candidates.some((c) => timeLeft(c, at) > MIN_TIME))
-    return ['DATA_UNAVAILABLE', 'The proposals expired before they could be considered.'];
-  return null;
-}
-
-/** Why a well-formed answer still cannot be the answer to this request, or null. */
-export function decisionIssue(request: DecisionRequest, run: DecisionRun): string | null {
-  if (run.runId !== request.runId || run.snapshotId !== request.snapshot.id)
-    return 'it is for another run';
-  if (run.toolCalls.some((call, n) => call.ordinal !== n)) return 'its tool calls are out of order';
-  const { decision } = run;
-  if (decision.action === 'WAIT') return null;
-  const candidate = chosen(request, run);
-  if (!candidate) return 'it selects something that was not offered';
-  const known = new Set([
-    ...request.evaluations.flatMap((e) => e.evidence.map((x) => x.evidenceId)),
-    ...request.macro.events.map((e) => e.evidenceId),
-  ]);
-  if (!decision.evidenceIds.every((id) => known.has(id))) return 'it cites unknown evidence';
-  if (!decision.evidenceIds.some((id) => candidate.evidenceIds.includes(id)))
-    return 'it cites no evidence for its selection';
-  return null;
 }
