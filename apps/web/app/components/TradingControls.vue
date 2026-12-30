@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { codesText, codeText, runText, type Risk } from '~/utils/trading';
+import { codesText, codeText, isStalled, runText, stallText, type Risk } from '~/utils/trading';
 
-const props = defineProps<{ risk: Risk }>();
+const props = defineProps<{ risk: Risk; codeNeeded?: boolean }>();
 const emit = defineEmits<{ command: [name: string, body: object] }>();
 defineExpose({ reset });
 
 /** Which confirmation is open. Pausing and halting need none. */
 const asking = ref<'start' | 'review' | 'flatten' | null>(null);
 const password = ref('');
+const code = ref('');
 const note = ref('');
 function reset(): void {
   asking.value = null;
   password.value = '';
+  code.value = '';
   note.value = '';
 }
 function ask(name: 'start' | 'review' | 'flatten'): void {
@@ -19,10 +21,10 @@ function ask(name: 'start' | 'review' | 'flatten'): void {
   asking.value = name;
 }
 function confirm(): void {
+  const proof = { password: password.value, ...(props.codeNeeded ? { code: code.value } : {}) };
   if (asking.value === 'start')
-    emit('command', 'start', { password: password.value, stopEpoch: props.risk.stopEpoch });
-  if (asking.value === 'review')
-    emit('command', 'review', { password: password.value, note: note.value });
+    emit('command', 'start', { ...proof, stopEpoch: props.risk.stopEpoch });
+  if (asking.value === 'review') emit('command', 'review', { ...proof, note: note.value });
   if (asking.value === 'flatten') emit('command', 'flatten', { confirm: 'CLOSE ALL' });
 }
 const button =
@@ -38,6 +40,7 @@ const field =
       {{ runText(risk) }}
       <span v-if="risk.reason" class="text-muted">{{ codeText(risk.reason) }}</span>
     </p>
+    <p v-if="isStalled(risk)" class="mt-1 text-bad" data-testid="stalled">{{ stallText(risk) }}</p>
     <p v-if="risk.closingAll" class="mt-1 text-muted">Closing all positions.</p>
     <p
       v-if="risk.runState === 'PAUSED' && risk.blockers.length"
@@ -103,6 +106,16 @@ const field =
           type="password"
           required
           autocomplete="current-password"
+          :class="field"
+        />
+      </label>
+      <label v-if="codeNeeded && asking !== 'flatten'" class="mt-3 flex max-w-xs flex-col gap-1">
+        <span class="text-sm text-muted">Code from your authenticator app</span>
+        <input
+          v-model="code"
+          required
+          inputmode="numeric"
+          autocomplete="one-time-code"
           :class="field"
         />
       </label>

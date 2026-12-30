@@ -36,9 +36,16 @@ async function signOut(): Promise<void> {
       >
         {{ link.label }}
       </NuxtLink>
+      <NuxtLink
+        to="/account"
+        class="ml-auto py-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
+        exact-active-class="!text-ink underline decoration-gold decoration-2 underline-offset-8"
+      >
+        Account
+      </NuxtLink>
       <button
         type="button"
-        class="ml-auto py-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
+        class="py-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
         @click="signOut"
       >
         Sign out

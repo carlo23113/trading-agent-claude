@@ -15,6 +15,7 @@
     "db:migrate:dev": "pnpm --filter @xau/db db:migrate:dev",
     "db:migrate:deploy": "pnpm --filter @xau/db db:migrate:deploy",
     "db:seed:fixtures": "pnpm build:libs && pnpm --filter @xau/api db:seed",
+    "mfa:reset": "node apps/api/dist/mfa-reset.js",
     "replay:verify": "pnpm build:libs && node apps/worker/dist/replay-cli.js",
     "backtest": "pnpm build:libs && node apps/worker/dist/backtest-cli.js",
     "dev": "node scripts/dev/run.mjs",

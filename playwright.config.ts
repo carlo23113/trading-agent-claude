@@ -32,7 +32,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'pnpm db:migrate:deploy && node apps/api/dist/seed.js && (node apps/worker/dist/main.js & exec node apps/api/dist/main.js)',
+        'pnpm db:migrate:deploy && node scripts/verify/empty-e2e-db.mjs && node apps/api/dist/seed.js && (node apps/worker/dist/main.js & exec node apps/api/dist/main.js)',
       url: `http://127.0.0.1:${apiPort}/api/v1/health`,
       env,
       reuseExistingServer: false,

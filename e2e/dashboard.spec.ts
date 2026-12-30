@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stepAt, totp } from '../apps/api/src/modules/auth/totp.js';
 import { E2E_OWNER } from '../playwright.config.js';
 
 /** Sign-in is rate limited, so most tests share one session. */
@@ -33,6 +34,7 @@ test('refuses a wrong password and shows the mode before sign-in', async ({ page
 });
 
 test('overview shows simulated PAPER, service health and no invented figures', async ({ page }) => {
+  test.setTimeout(120_000);
   await signIn(page);
   const banner = page.getByTestId('mode-banner');
   await expect(banner).toContainText('PAPER');
@@ -40,7 +42,10 @@ test('overview shows simulated PAPER, service health and no invented figures', a
   await expect(banner).toContainText('New entries are paused.');
   for (const check of ['database', 'redis', 'analysis'])
     await expect(page.getByTestId(`check-${check}`)).toHaveText('up');
-  await expect(page.getByTestId('quote')).toContainText(/\d{4}\.\d{2} \/ \d{4}\.\d{2}/);
+  // Every run starts empty, and the worker loads its history before the first quote.
+  await expect(page.getByTestId('quote')).toContainText(/\d{4}\.\d{2} \/ \d{4}\.\d{2}/, {
+    timeout: 90_000,
+  });
   await expect(page.getByTestId('figure')).toHaveText(['$10000.00', '$0.00', '0.00%']);
 
   await page.route('**/api/v1/ready', (route) => route.abort());
@@ -105,7 +110,9 @@ test('calendar lists releases from both sources and says it is simulated', async
   await signIn(page);
   await page.getByRole('link', { name: 'Calendar' }).click();
   await expect(page.getByTestId('calendar-origin')).toContainText('invented');
-  await expect(page.getByTestId('sources').getByText('working')).toHaveCount(2);
+  await expect(page.getByTestId('sources').getByText('working')).toHaveCount(2, {
+    timeout: 20_000,
+  });
   await expect(
     page.getByRole('region', { name: 'Past two weeks' }).getByRole('row'),
   ).not.toHaveCount(0);
@@ -240,7 +247,15 @@ test('offers no way to trade or enable live mode', async ({ page }) => {
   await expect(page.getByTestId('ledger')).toBeVisible();
   await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /buy|sell|order/i })).toHaveCount(0);
-  for (const path of ['/', '/chart', '/proposals', '/decisions', '/backtests', '/calendar']) {
+  for (const path of [
+    '/',
+    '/chart',
+    '/proposals',
+    '/decisions',
+    '/backtests',
+    '/calendar',
+    '/account',
+  ]) {
     await page.goto(path);
     await expect(page.getByText(/\blive\b/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /buy|sell|start|trade/i })).toHaveCount(0);
@@ -265,6 +280,65 @@ test('a finished backtest is explained, with its limits and downloads', async ({
     await page.screenshot({ path: `${process.env['SHOT']}-backtest.png`, fullPage: true });
   const csv = await page.getByRole('link', { name: 'Trades (CSV)' }).getAttribute('href');
   expect(await (await page.request.get(csv!)).text()).toMatch(/^segment,chooser,ordinal,side/);
+});
+
+test('two-step sign-in can be turned on, used and turned off', async ({ page }) => {
+  await signIn(page, true);
+  await page.getByRole('link', { name: 'Account' }).click();
+  await expect(page.getByTestId('mfa-state')).toContainText('Off');
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Your password').fill(E2E_OWNER.password);
+  await page.getByRole('button', { name: 'Set up' }).click();
+  await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible();
+  if (process.env['SHOT']) await page.screenshot({ path: `${process.env['SHOT']}-account.png` });
+  const shown = (await page.getByTestId('mfa-secret').textContent())!.replace(/\s/g, '');
+  const bits = [...shown]
+    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
+    .join('');
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => Number.parseInt(b, 2)));
+  await page.getByLabel('Code from the app').fill(totp(secret, stepAt(Date.now())));
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  const codes = page.getByTestId('recovery-codes').getByRole('listitem');
+  await expect(codes).toHaveCount(10);
+  const recovery = (await codes.first().textContent())!.trim();
+  await page.getByRole('button', { name: 'I have saved them' }).click();
+  await expect(page.getByTestId('mfa-state')).toContainText('10 of 10');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Email').fill(E2E_OWNER.email);
+  await page.getByLabel('Password').fill(E2E_OWNER.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  const code = page.getByLabel(/Code from your authenticator app/);
+  await code.fill('nonsense');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('incorrect');
+  // The next code, since the current one was spent on turning this on.
+  await code.fill(totp(secret, stepAt(Date.now()) + 1));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'XAUUSD desk' })).toBeVisible();
+
+  await page.goto('/trading');
+  await page.getByRole('button', { name: 'Halt', exact: true }).click();
+  await page.getByRole('button', { name: 'Review halt' }).click();
+  await expect(page.getByLabel(/Code from your authenticator app/)).toBeVisible();
+
+  await page.goto('/account');
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Your password').fill(E2E_OWNER.password);
+  await page.getByLabel('Authenticator or recovery code').fill(recovery);
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByTestId('mfa-state')).toContainText('Off');
+
+  // With this off, the password is enough again.
+  await page.goto('/trading');
+  await page.getByRole('button', { name: 'Review halt' }).click();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByLabel(/Code from your authenticator app/)).toHaveCount(0);
+  await page.getByLabel('What you found').fill('Halted by the browser test.');
+  await page.getByLabel('Your password').fill(E2E_OWNER.password);
+  await page.getByRole('button', { name: 'End the halt' }).click();
+  await expect(page.getByTestId('run-state')).toContainText('paused');
 });
 
 test('signing out ends the session', async ({ page }) => {

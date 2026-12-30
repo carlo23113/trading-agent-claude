@@ -128,6 +128,127 @@
         "tags": ["auth"]
       }
     },
+    "/api/v1/auth/mfa": {
+      "get": {
+        "operationId": "AuthController_mfaStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MfaDto" } }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/mfa/setup": {
+      "post": {
+        "operationId": "AuthController_mfaSetup",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ProofDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MfaSetupDto" } }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/mfa/enable": {
+      "post": {
+        "operationId": "AuthController_mfaEnable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/MfaCodeDto" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecoveryCodesDto" } }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/mfa/disable": {
+      "post": {
+        "operationId": "AuthController_mfaDisable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ProofDto" } }
+          }
+        },
+        "responses": {
+          "204": { "description": "" },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorDto" } }
+            }
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
     "/api/v1/accounts": {
       "get": {
         "operationId": "AccountsController_list",
@@ -1498,10 +1619,11 @@
       "LoginDto": {
         "type": "object",
         "properties": {
-          "email": { "type": "string", "format": "email", "maxLength": 254 },
-          "password": { "type": "string", "maxLength": 256 }
+          "password": { "type": "string", "maxLength": 256 },
+          "code": { "type": "string", "description": "If two-step sign-in is on" },
+          "email": { "type": "string", "format": "email", "maxLength": 254 }
         },
-        "required": ["email", "password"]
+        "required": ["password", "email"]
       },
       "UserDto": {
         "type": "object",
@@ -1524,6 +1646,46 @@
           }
         },
         "required": ["code", "message", "correlationId", "details"]
+      },
+      "MfaDto": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "recoveryCodesLeft": { "type": "integer" }
+        },
+        "required": ["enabled", "recoveryCodesLeft"]
+      },
+      "ProofDto": {
+        "type": "object",
+        "properties": {
+          "password": { "type": "string", "maxLength": 256 },
+          "code": { "type": "string", "description": "If two-step sign-in is on" }
+        },
+        "required": ["password"]
+      },
+      "MfaSetupDto": {
+        "type": "object",
+        "properties": {
+          "secret": { "type": "string", "description": "To type in by hand" },
+          "uri": { "type": "string", "description": "To show as a QR code" }
+        },
+        "required": ["secret", "uri"]
+      },
+      "MfaCodeDto": {
+        "type": "object",
+        "properties": { "code": { "type": "string" } },
+        "required": ["code"]
+      },
+      "RecoveryCodesDto": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "description": "Shown once; each works once",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["recoveryCodes"]
       },
       "AccountDto": {
         "type": "object",
@@ -2557,6 +2719,21 @@
             "type": "string",
             "description": "Planned loss of open positions and orders"
           },
+          "nextTradeRisk": {
+            "type": "string",
+            "nullable": true,
+            "description": "The most a new trade may lose"
+          },
+          "squeezedBy": {
+            "type": "string",
+            "enum": ["DAILY_LOSS_LIMIT", "DRAWDOWN_LIMIT"],
+            "nullable": true,
+            "description": "The loss limit that leaves less than the usual risk per trade"
+          },
+          "tooLargeSince": {
+            "type": "integer",
+            "description": "While squeezed: proposals refused as too large since the last approved one"
+          },
           "entriesToday": { "type": "integer" },
           "consecutiveLosses": { "type": "integer" },
           "markedAt": { "type": "string", "format": "date-time" }
@@ -2570,6 +2747,9 @@
           "dailyLossPct",
           "drawdownPct",
           "openRisk",
+          "nextTradeRisk",
+          "squeezedBy",
+          "tooLargeSince",
           "entriesToday",
           "consecutiveLosses",
           "markedAt"
@@ -2926,7 +3106,8 @@
       "NewPolicyDto": {
         "type": "object",
         "properties": {
-          "password": { "type": "string" },
+          "password": { "type": "string", "maxLength": 256 },
+          "code": { "type": "string", "description": "If two-step sign-in is on" },
           "limits": {
             "type": "object",
             "description": "Reviewed limits for one account. Every limit is required; there are no defaults.",
@@ -3022,7 +3203,8 @@
       "StartDto": {
         "type": "object",
         "properties": {
-          "password": { "type": "string" },
+          "password": { "type": "string", "maxLength": 256 },
+          "code": { "type": "string", "description": "If two-step sign-in is on" },
           "stopEpoch": {
             "type": "integer",
             "description": "As last seen; refused if it has moved since"
@@ -3038,7 +3220,8 @@
       "ReviewDto": {
         "type": "object",
         "properties": {
-          "password": { "type": "string" },
+          "password": { "type": "string", "maxLength": 256 },
+          "code": { "type": "string", "description": "If two-step sign-in is on" },
           "note": { "type": "string", "minLength": 10, "maxLength": 500 }
         },
         "required": ["password", "note"]

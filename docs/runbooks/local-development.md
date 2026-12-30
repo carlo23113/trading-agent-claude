@@ -23,11 +23,24 @@ pnpm dev                         # dashboard on http://localhost:3000
 | `pnpm db:migrate:dev`                 | Create a migration after changing `schema.prisma`      |
 
 Integration and browser tests use their own databases, `xauusd_test`,
-`xauusd_worker_test` and `xauusd_e2e_test`. The
-integration tests truncate tables and refuse any database whose name does not end in `_test`.
+`xauusd_worker_test` and `xauusd_e2e_test`. All of them are emptied, and any database whose name does
+not end in `_test` is refused.
 
 Sign in with `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` from `.env`. After pulling a new version,
 run `pnpm env:init` and `pnpm db:migrate:deploy` again.
+
+## Two-step sign-in
+
+Turn it on under **Account** in the dashboard with any authenticator app. It is optional while everything
+is simulated, and will be required for a demo account.
+
+- **When a code is asked for:** signing in, starting entries, reviewing a halt, changing limits. Never for
+  pausing or halting.
+- **"That code was already used":** wait up to 30 seconds for the next one.
+- **Codes are always wrong:** the clock of the phone or this machine is off. Set both to automatic.
+- **Lost phone:** sign in with a recovery code, then turn it off and on again with the new phone.
+- **Lost phone and codes, or `SESSION_SECRET` changed:** run `pnpm mfa:reset <email>` on this machine. It
+  turns two-step sign-in off and ends all sessions.
 
 ## Market data
 
@@ -83,6 +96,8 @@ nothing resumes by itself. Use **Trading** in the dashboard.
 
 - **Entries stop by themselves** when a loss limit is reached, an order's result is unclear, a position
   lacks its stop or target, the broker's records differ from ours, or the worker or API restarts.
+- **"Losses leave too little room to trade":** no limit is reached, but even the smallest size would risk more
+  than is left. After a drawdown this does not end by itself. Stop here, or halt and review.
 - **Limits** are stored as versions. A new version is added through `POST /accounts/:id/risk-policies`
   while entries are stopped. There is no form for it yet.
 - **Costs** are the `SIMULATOR_*` settings in `.env`. They are assumptions, not a broker's terms. The

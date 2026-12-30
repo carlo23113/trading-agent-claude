@@ -11,6 +11,7 @@ import { AuditService } from './modules/audit/audit.service.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthGuard, OriginGuard } from './modules/auth/auth.guards.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { MfaService } from './modules/auth/mfa.service.js';
 import { StartupPauseService } from './modules/controls/startup-pause.service.js';
 import { BacktestsController } from './modules/backtests/backtests.controller.js';
 import { CalendarController } from './modules/calendar/calendar.controller.js';
@@ -44,6 +45,7 @@ export class AppModule {
         RedisService,
         AuditService,
         AuthService,
+        MfaService,
         StartupPauseService,
         MarketService,
         { provide: APP_FILTER, useClass: ErrorFilter },

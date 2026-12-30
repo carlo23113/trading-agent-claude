@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type TradingControls from '~/components/TradingControls.vue';
 import { fetchAccountId } from '~/composables/useAccountId';
+import type { Mfa } from '~/utils/account';
 import { formatInstant } from '~/utils/market';
 import {
   codesText,
@@ -20,6 +21,7 @@ const positions = ref<PositionPage['items'] | null>(null);
 const orders = ref<OrderPage['items'] | null>(null);
 const failed = ref(false);
 const problem = ref('');
+const codeNeeded = ref(false);
 const controls = ref<InstanceType<typeof TradingControls> | null>(null);
 let accountId: string | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -43,6 +45,7 @@ const figures = computed(() => {
     ['Equity', `$${l.equity}`],
     ['Balance', `$${l.balance}`],
     ['Open risk', `$${l.openRisk}`],
+    ['Next trade may risk', l.nextTradeRisk === null ? 'Unknown' : `$${l.nextTradeRisk}`],
     ['Free margin', `$${l.marginFree}`],
     ['Loss today', `${l.dailyLossPct}%`],
     ['Drawdown', `${l.drawdownPct}%`],
@@ -79,7 +82,10 @@ async function command(name: string, body: object): Promise<void> {
     controls.value?.reset();
     await load();
   } catch (error) {
-    const data = (error as { data?: { message?: string; details?: { reason?: string }[] } }).data;
+    const data = (
+      error as { data?: { code?: string; message?: string; details?: { reason?: string }[] } }
+    ).data;
+    if (data?.code === 'MFA_REQUIRED') codeNeeded.value = true;
     const reasons = (data?.details ?? []).flatMap((d) => d.reason ?? []).map(codeText);
     problem.value = data?.message
       ? `${data.message}. ${reasons.join(' ')}`
@@ -88,6 +94,11 @@ async function command(name: string, body: object): Promise<void> {
 }
 onMounted(() => {
   void load();
+  // If this fails, the refusal of a command still says that a code is needed.
+  $fetch('/api/v1/auth/mfa').then(
+    (mfa) => (codeNeeded.value = (mfa as Mfa).enabled),
+    () => undefined,
+  );
   timer = setInterval(() => void load(), REFRESH_MS);
 });
 onBeforeUnmount(() => clearInterval(timer));
@@ -105,7 +116,7 @@ onBeforeUnmount(() => clearInterval(timer));
     <p v-if="problem" role="alert" class="text-bad">{{ problem }}</p>
     <p v-if="!risk" class="text-muted">The account state is unknown.</p>
     <template v-else>
-      <TradingControls ref="controls" :risk="risk" @command="command" />
+      <TradingControls ref="controls" :risk="risk" :code-needed="codeNeeded" @command="command" />
       <section aria-labelledby="account">
         <h2 id="account" class="font-semibold">Simulated account</h2>
         <p v-if="!risk.ledger" class="mt-1 text-muted">Not read yet.</p>

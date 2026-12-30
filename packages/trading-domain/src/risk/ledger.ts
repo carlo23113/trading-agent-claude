@@ -94,5 +94,29 @@ export function riskBudget(ledger: Ledger, exposure: Exposure, policy: RiskPolic
   );
 }
 
+/**
+ * What a new trade may lose with nothing open, and which loss limit makes that less than usual.
+ * Before a limit is reached, the rest can already be too little for the smallest lot. Trading
+ * then stops without a halt, so the operator has to be told.
+ */
+export function lossRoom(
+  ledger: Ledger,
+  policy: RiskPolicy,
+): { amount: Decimal; squeezedBy: Exclude<LossLimit, 'CONSECUTIVE_LOSSES'> | null } {
+  const usual = Decimal.min(
+    share(ledger.equity, policy.riskPerTradePct),
+    share(ledger.equity, policy.maxAggregateOpenRiskPct),
+  );
+  const daily = share(ledger.baselineEquity, policy.maxDailyLossPct).minus(dayLoss(ledger));
+  const total = share(ledger.peakEquity, policy.maxDrawdownPct).minus(drawdown(ledger));
+  const left = Decimal.min(daily, total);
+  if (left.gte(usual)) return { amount: usual, squeezedBy: null };
+  return {
+    amount: Decimal.max(0, left),
+    // If both are as tight, name the one that does not end with the day.
+    squeezedBy: daily.lt(total) ? 'DAILY_LOSS_LIMIT' : 'DRAWDOWN_LIMIT',
+  };
+}
+
 export const coolingDown = (ledger: Ledger, policy: RiskPolicy, now: number): boolean =>
   ledger.lastCloseAt !== null && now < ledger.lastCloseAt + policy.cooldownMinutes * MINUTE;

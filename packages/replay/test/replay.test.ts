@@ -160,7 +160,7 @@ it('gives an identical report for an identical configuration', async () => {
   expect(poor.report.warnings.join()).toContain('smallest lot');
   const costlier = { ...config, terms: { ...config.terms, commissionPerLotPerSide: '4.00' } };
   expect(evaluate(month, costlier, seen).reportHash).not.toBe(a.reportHash);
-}, 30_000);
+});
 it('refuses an invalid configuration before doing any work', async () => {
   const api = fakeApi({ strategies: () => Promise.reject(new Error('was asked')) });
   await expect(runBacktest({ ...config, to: config.from }, api)).rejects.toThrow('28 to 366');

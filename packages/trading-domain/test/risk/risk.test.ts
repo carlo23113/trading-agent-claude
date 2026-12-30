@@ -15,6 +15,7 @@ import {
   floorVolume,
   INTENT_TRANSITIONS,
   lossLimits,
+  lossRoom,
   markEquity,
   openPaperAccount,
   PaperBroker,
@@ -251,6 +252,16 @@ describe('entry check', () => {
 });
 
 describe('ledger', () => {
+  it('names the loss limit that leaves less than the usual risk', () => {
+    const room = (over: Partial<Ledger>) => {
+      const { amount, squeezedBy } = lossRoom({ ...ledger, ...over }, policy);
+      return [amount.toFixed(), squeezedBy];
+    };
+    expect(room({})).toEqual(['25', null]);
+    expect(room({ equity: '9910' })).toEqual(['10', 'DAILY_LOSS_LIMIT']);
+    expect(room({ baselineEquity: '9708', equity: '9708' })).toEqual(['8', 'DRAWDOWN_LIMIT']);
+    expect(room({ baselineEquity: '9600', equity: '9600' })).toEqual(['0', 'DRAWDOWN_LIMIT']);
+  });
   it('is stopped exactly at the limit, counting open losses', () => {
     expect(lossLimits({ ...ledger, equity: '9900.01' }, policy)).toEqual([]);
     expect(lossLimits({ ...ledger, equity: '9900.00' }, policy)).toEqual(['DAILY_LOSS_LIMIT']);

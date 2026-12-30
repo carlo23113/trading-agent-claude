@@ -41,7 +41,7 @@ examples, not advice.
 | Account snapshots                    | Stored with each risk check                  | They matter where they were used                |
 | Several positions                    | One                                          | The README's own starting limit                 |
 | Idempotency keys on controls         | None                                         | Each control sets a state; repeating it is safe |
-| MFA or signing in again for controls | Password again                               | Simulated money only. MFA is due before Phase 7 |
+| MFA or signing in again for controls | Password again                               | Simulated money only. MFA: ADR 0008             |
 | BullMQ and WebSockets                | A polling worker and dashboard               | One worker and one user do not need them yet    |
 | Breakeven and trailing stops         | Not built                                    | Phase 8                                         |
 | Overnight financing                  | Not modelled                                 | No broker terms exist to copy                   |

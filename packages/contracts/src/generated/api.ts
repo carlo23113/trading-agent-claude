@@ -96,6 +96,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/mfa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AuthController_mfaStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_mfaSetup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/enable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_mfaEnable'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/mfa/disable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_mfaDisable'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/accounts': {
     parameters: {
       query?: never;
@@ -498,9 +562,11 @@ export interface components {
       displayTimezone: string;
     };
     LoginDto: {
+      password: string;
+      /** @description If two-step sign-in is on */
+      code?: string;
       /** Format: email */
       email: string;
-      password: string;
     };
     UserDto: {
       /** Format: uuid */
@@ -518,6 +584,28 @@ export interface components {
       details: {
         [key: string]: unknown;
       }[];
+    };
+    MfaDto: {
+      enabled: boolean;
+      recoveryCodesLeft: number;
+    };
+    ProofDto: {
+      password: string;
+      /** @description If two-step sign-in is on */
+      code?: string;
+    };
+    MfaSetupDto: {
+      /** @description To type in by hand */
+      secret: string;
+      /** @description To show as a QR code */
+      uri: string;
+    };
+    MfaCodeDto: {
+      code: string;
+    };
+    RecoveryCodesDto: {
+      /** @description Shown once; each works once */
+      recoveryCodes: string[];
     };
     AccountDto: {
       /** Format: uuid */
@@ -1008,6 +1096,15 @@ export interface components {
       drawdownPct: string;
       /** @description Planned loss of open positions and orders */
       openRisk: string;
+      /** @description The most a new trade may lose */
+      nextTradeRisk: string | null;
+      /**
+       * @description The loss limit that leaves less than the usual risk per trade
+       * @enum {string|null}
+       */
+      squeezedBy: 'DAILY_LOSS_LIMIT' | 'DRAWDOWN_LIMIT' | null;
+      /** @description While squeezed: proposals refused as too large since the last approved one */
+      tooLargeSince: number;
       entriesToday: number;
       consecutiveLosses: number;
       /** Format: date-time */
@@ -1158,6 +1255,8 @@ export interface components {
     };
     NewPolicyDto: {
       password: string;
+      /** @description If two-step sign-in is on */
+      code?: string;
       /** @description Reviewed limits for one account. Every limit is required; there are no defaults. */
       limits: {
         /** @constant */
@@ -1197,6 +1296,8 @@ export interface components {
     };
     StartDto: {
       password: string;
+      /** @description If two-step sign-in is on */
+      code?: string;
       /** @description As last seen; refused if it has moved since */
       stopEpoch: number;
     };
@@ -1206,6 +1307,8 @@ export interface components {
     };
     ReviewDto: {
       password: string;
+      /** @description If two-step sign-in is on */
+      code?: string;
       note: string;
     };
     BacktestDto: {
@@ -1514,6 +1617,156 @@ export interface operations {
         };
       };
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  AuthController_mfaStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MfaDto'];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  AuthController_mfaSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProofDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MfaSetupDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  AuthController_mfaEnable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MfaCodeDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecoveryCodesDto'];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+    };
+  };
+  AuthController_mfaDisable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProofDto'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDto'];
+        };
+      };
+      429: {
         headers: {
           [name: string]: unknown;
         };

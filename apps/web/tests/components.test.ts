@@ -50,8 +50,8 @@ describe('ModeBanner', () => {
 });
 
 describe('TradingControls', () => {
-  const controls = (over: Partial<Risk> = {}) =>
-    mount(TradingControls, { props: { risk: { ...risk, ...over } } });
+  const controls = (over: Partial<Risk> = {}, codeNeeded = false) =>
+    mount(TradingControls, { props: { risk: { ...risk, ...over }, codeNeeded } });
   const press = (w: ReturnType<typeof controls>, name: string) =>
     w
       .findAll('button')
@@ -65,6 +65,25 @@ describe('TradingControls', () => {
     await w.get('input[type=password]').setValue('secret');
     await w.get('form').trigger('submit');
     expect(w.emitted('command')).toEqual([['start', { password: 'secret', stopEpoch: 7 }]]);
+  });
+  it('asks for the code too once two-step sign-in is on, but never to stop', async () => {
+    const w = controls({}, true);
+    await press(w, 'Start entries');
+    await w.get('input[type=password]').setValue('secret');
+    await w.get('input[autocomplete=one-time-code]').setValue('123456');
+    await w.get('form').trigger('submit');
+    await press(w, 'Halt');
+    expect(w.emitted('command')).toEqual([
+      ['start', { password: 'secret', code: '123456', stopEpoch: 7 }],
+      ['halt', {}],
+    ]);
+  });
+  it('says when losses leave too little room to trade', () => {
+    const ledger = { nextTradeRisk: '4.10', squeezedBy: 'DRAWDOWN_LIMIT', tooLargeSince: 3 };
+    const w = controls({ runState: 'RUNNING', ledger: ledger as Risk['ledger'] });
+    expect(w.get('[data-testid=run-state]').text()).toContain('too little room');
+    expect(w.get('[data-testid=stalled]').text()).toContain('$4.10');
+    expect(controls().find('[data-testid=stalled]').exists()).toBe(false);
   });
   it('stops at once, but asks before closing positions', async () => {
     const w = controls({ runState: 'RUNNING' });

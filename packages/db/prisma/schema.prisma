@@ -42,8 +42,27 @@ model User {
   sessions     Session[]
   accounts     BrokerAccount[]
   backtests    BacktestRun[]
+  mfa          UserMfa?
 
   @@map("users")
+}
+
+/// Authenticator app of one user. No row, or no enabled_at, means only the password is needed.
+model UserMfa {
+  userId         String    @id @map("user_id") @db.Uuid
+  /// AES-256-GCM with a key derived from SESSION_SECRET.
+  secret         String
+  enabledAt      DateTime? @map("enabled_at") @db.Timestamptz(6)
+  /// Time step of the last accepted code. That code and older ones are refused.
+  lastStep       Int?      @map("last_step")
+  /// Of unused recovery codes. A used one is removed.
+  recoveryHashes String[]  @map("recovery_hashes")
+  failures       Int       @default(0)
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("user_mfa")
 }
 
 model Session {

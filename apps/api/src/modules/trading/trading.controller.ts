@@ -16,12 +16,13 @@ import { ApiBody, ApiParam, ApiProperty, ApiQuery, ApiResponse, ApiTags } from '
 import { Throttle } from '@nestjs/throttler';
 import { ContractError, parseContract, type RiskPolicy } from '@xau/contracts';
 import { addPolicy, lockControl, stopEntries, type Prisma } from '@xau/db';
-import { ACTIVE_INTENTS, lossLimits, type Ledger } from '@xau/trading-domain';
+import { ACTIVE_INTENTS, lossLimits, lossRoom, type Ledger } from '@xau/trading-domain';
 import { z } from 'zod';
 import { contract } from '../../common/contract-schema.js';
 import { ErrorDto, parseInput, type AppRequest } from '../../common/http.js';
 import { PrismaService } from '../../common/prisma.js';
 import { Roles } from '../auth/auth.guards.js';
+import { proof, ProofDto } from '../auth/auth.controller.js';
 import { AuthService } from '../auth/auth.service.js';
 import { MarketService } from '../market/market.service.js';
 
@@ -42,6 +43,19 @@ export class LedgerDto {
   drawdownPct!: string;
   @ApiProperty({ type: String, description: 'Planned loss of open positions and orders' })
   openRisk!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The most a new trade may lose' })
+  nextTradeRisk!: string | null;
+  @ApiProperty({
+    enum: ['DAILY_LOSS_LIMIT', 'DRAWDOWN_LIMIT'],
+    nullable: true,
+    description: 'The loss limit that leaves less than the usual risk per trade',
+  })
+  squeezedBy!: string | null;
+  @ApiProperty({
+    type: 'integer',
+    description: 'While squeezed: proposals refused as too large since the last approved one',
+  })
+  tooLargeSince!: number;
   @ApiProperty({ type: 'integer' }) entriesToday!: number;
   @ApiProperty({ type: 'integer' }) consecutiveLosses!: number;
   @ApiProperty({ type: String, format: 'date-time' }) markedAt!: string;
@@ -98,28 +112,24 @@ export class OrderPageDto {
   @ApiProperty({ type: [OrderDto] }) items!: OrderDto[];
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) nextCursor!: string | null;
 }
-export class StartDto {
-  @ApiProperty({ type: String }) password!: string;
+export class StartDto extends ProofDto {
   @ApiProperty({ type: 'integer', description: 'As last seen; refused if it has moved since' })
   stopEpoch!: number;
 }
 export class FlattenDto {
   @ApiProperty({ enum: ['CLOSE ALL'] }) confirm!: string;
 }
-export class ReviewDto {
-  @ApiProperty({ type: String }) password!: string;
+export class ReviewDto extends ProofDto {
   @ApiProperty({ type: String, minLength: 10, maxLength: 500 }) note!: string;
 }
-export class NewPolicyDto {
-  @ApiProperty({ type: String }) password!: string;
+export class NewPolicyDto extends ProofDto {
   @ApiProperty({ ...contract('RiskPolicy'), selfRequired: true } as never) limits!: object;
 }
 
-const password = z.string().min(1).max(256);
-const startBody = z.strictObject({ password, stopEpoch: z.int().min(0) });
+const startBody = z.strictObject({ ...proof, stopEpoch: z.int().min(0) });
 const flattenBody = z.strictObject({ confirm: z.literal('CLOSE ALL') });
-const reviewBody = z.strictObject({ password, note: z.string().trim().min(10).max(500) });
-const policyBody = z.strictObject({ password, limits: z.unknown() });
+const reviewBody = z.strictObject({ ...proof, note: z.string().trim().min(10).max(500) });
+const policyBody = z.strictObject({ ...proof, limits: z.unknown() });
 const emptyBody = z.strictObject({}).optional();
 const pageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(PAGE.max).default(PAGE.default),
@@ -130,7 +140,7 @@ const Sensitive = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
 /**
  * Operator view and controls of a paper account. There is no route that takes an order: starting
  * only lets the worker act on proposals that pass the risk checks. Stopping never needs a
- * password; anything that allows more risk does.
+ * password or code; anything that allows more risk does.
  */
 @ApiTags('trading')
 @ApiParam({ name: 'id', type: String, format: 'uuid' })
@@ -253,7 +263,7 @@ export class TradingController {
         details: [{ path: 'limits', message: error.message }],
       });
     }
-    await this.auth.confirmPassword(req.user!, input.password, req.correlationId);
+    await this.auth.confirm(req.user!, input, req.correlationId);
     return this.prisma.$transaction(async (tx) => {
       const control = await lockControl(tx, account.id);
       if (control.status === 'RUNNING')
@@ -282,7 +292,7 @@ export class TradingController {
   ): Promise<RiskDto> {
     const input = parseInput(startBody, body);
     const account = await this.paperAccount(id, req);
-    await this.auth.confirmPassword(req.user!, input.password, req.correlationId);
+    await this.auth.confirm(req.user!, input, req.correlationId);
     const fresh = (await this.market.current(account.mode)).health.status === 'FRESH';
     return this.prisma.$transaction(async (tx) => {
       const control = await lockControl(tx, account.id);
@@ -348,7 +358,7 @@ export class TradingController {
   ): Promise<RiskDto> {
     const input = parseInput(reviewBody, body);
     const account = await this.paperAccount(id, req);
-    await this.auth.confirmPassword(req.user!, input.password, req.correlationId);
+    await this.auth.confirm(req.user!, input, req.correlationId);
     const fresh = (await this.market.current(account.mode)).health.status === 'FRESH';
     return this.prisma.$transaction(async (tx) => {
       const control = await lockControl(tx, account.id);
@@ -421,8 +431,9 @@ export class TradingController {
     if (active > 0) blockers.push('ORDER_UNRESOLVED');
     if (control.flattenRequestedAt) blockers.push('CLOSING_ALL');
     if (open.some((p) => p.status === 'OPEN_UNPROTECTED')) blockers.push('MISSING_PROTECTION');
-    if (ledger && policy)
-      blockers.push(...lossLimits(toLedger(ledger), parseContract('RiskPolicy', policy.limits)));
+    const limits = policy && parseContract('RiskPolicy', policy.limits);
+    if (ledger && limits) blockers.push(...lossLimits(toLedger(ledger), limits));
+    const room = ledger && limits && lossRoom(toLedger(ledger), limits);
 
     const below = (from: Prisma.Decimal, to: Prisma.Decimal) =>
       from.gt(to) && from.gt(0) ? from.minus(to).div(from).times(100).toFixed(2) : '0.00';
@@ -444,6 +455,9 @@ export class TradingController {
         openRisk: [...open.map((p) => p.initialRisk), ...reserved.map((r) => r.amount)]
           .reduce((sum, risk) => sum + risk.toNumber(), 0)
           .toFixed(2),
+        nextTradeRisk: room && room.amount.toFixed(2),
+        squeezedBy: room && room.squeezedBy,
+        tooLargeSince: room?.squeezedBy ? await tooLargeSince(db, accountId) : 0,
         entriesToday: ledger.entriesToday,
         consecutiveLosses: ledger.consecutiveLosses,
         markedAt: ledger.markedAt.toISOString(),
@@ -484,6 +498,22 @@ export class TradingController {
       },
     });
   }
+}
+
+async function tooLargeSince(db: Prisma.TransactionClient, accountId: string): Promise<number> {
+  const approved = await db.riskCheck.findFirst({
+    where: { accountId, verdict: 'APPROVED' },
+    orderBy: { createdAt: 'desc' },
+  });
+  return db.riskCheck.count({
+    where: {
+      accountId,
+      reasons: { has: 'BELOW_MIN_LOT' },
+      // An open position uses up room of its own, which is not a problem.
+      NOT: { reasons: { has: 'POSITION_OPEN' } },
+      ...(approved ? { createdAt: { gt: approved.createdAt } } : {}),
+    },
+  });
 }
 
 const conflict = (code: string, message: string, reasons: string[] = []) =>

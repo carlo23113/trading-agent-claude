@@ -3,6 +3,7 @@ import { hash } from 'argon2';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { stepAt, totp } from '../../src/modules/auth/totp.js';
 import { loadConfig } from '@xau/config';
 import { parseContract, type Decision, type StrategyEvaluation } from '@xau/contracts';
 import {
@@ -578,6 +579,140 @@ describe('calendar', () => {
   });
 });
 
+describe('two-step sign-in', () => {
+  let cookie: string;
+  let secret: Buffer;
+  /** Codes are single use, so each test spends the previous, current and next one in that order. */
+  const code = (offset: -1 | 0 | 1) => totp(secret, stepAt(Date.now()) + offset);
+  const wrong = () => {
+    const near = [-2, -1, 0, 1, 2].map((n) => totp(secret, stepAt(Date.now()) + n));
+    return ['000000', '111111', '222222', '333333', '444444', '555555'].find(
+      (c) => !near.includes(c),
+    )!;
+  };
+  const post = (path: string, body: object, as = cookie) =>
+    request(app.getHttpServer())
+      .post(`/api/v1/${path}`)
+      .set('Cookie', as)
+      .set('Origin', config.webOrigin)
+      .send(body);
+  const signIn = (withCode?: string) =>
+    post('auth/login', { email: 'owner@example.test', password: PASSWORD, code: withCode }, '');
+  const status = async () =>
+    (await request(app.getHttpServer()).get('/api/v1/auth/mfa').set('Cookie', cookie).expect(200))
+      .body;
+  const decode = (text: string) => {
+    const bits = [...text]
+      .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
+      .join('');
+    return Buffer.from(bits.match(/.{8}/g)!.map((b) => Number.parseInt(b, 2)));
+  };
+  const setUp = async () => {
+    const { body } = await post('auth/mfa/setup', { password: PASSWORD }).expect(200);
+    secret = decode(body.secret as string);
+    return body as { secret: string; uri: string };
+  };
+  const turnOn = async (): Promise<string[]> => {
+    await setUp();
+    return (await post('auth/mfa/enable', { code: code(-1) }).expect(200)).body.recoveryCodes;
+  };
+  const eventTypes = async () =>
+    (await prisma.auditEvent.findMany({ orderBy: { id: 'asc' } })).map((e) => e.eventType);
+
+  beforeEach(async () => {
+    cookie = (await login().expect(200)).headers['set-cookie']![0]!;
+  });
+
+  it('changes nothing until a code from the app is confirmed', async () => {
+    await post('auth/mfa/enable', { code: '123456' }).expect(409);
+    expect((await post('auth/mfa/setup', { password: 'x' }).expect(403)).body.code).toBe(
+      'WRONG_PASSWORD',
+    );
+    const { uri, secret: shown } = await setUp();
+    expect(uri).toContain(`secret=${shown}`);
+    expect(await status()).toEqual({ enabled: false, recoveryCodesLeft: 0 });
+    await signIn().expect(200);
+    await post('auth/mfa/enable', { code: wrong() }).expect(403);
+    expect((await status()).enabled).toBe(false);
+  });
+  it('stores neither the secret nor a recovery code in the clear', async () => {
+    const codes = await turnOn();
+    const row = await prisma.userMfa.findUniqueOrThrow({ where: { userId: ownerId } });
+    const stored = JSON.stringify(row);
+    expect(Buffer.from(row.secret, 'base64url').includes(secret)).toBe(false);
+    for (const c of codes) expect(stored).not.toContain(c.replaceAll('-', ''));
+    expect(new Set(codes).size).toBe(10);
+    expect(JSON.stringify(await prisma.auditEvent.findMany())).not.toContain(codes[0]);
+  });
+  it('ends other sessions when turned on, and cannot be set up again', async () => {
+    const other = (await login().expect(200)).headers['set-cookie']![0]!;
+    await turnOn();
+    await post('auth/mfa/setup', { password: PASSWORD }, other).expect(401);
+    expect(await status()).toEqual({ enabled: true, recoveryCodesLeft: 10 });
+    // A second setup would let a password alone replace the app. The code is asked for first.
+    await post('auth/mfa/setup', { password: PASSWORD }).expect(403);
+    await post('auth/mfa/setup', { password: PASSWORD, code: code(0) }).expect(409);
+  });
+  it('asks for a code only after the right password, and takes each code once', async () => {
+    await turnOn();
+    const bad = await login('owner@example.test', 'nope').expect(401);
+    expect(bad.body.code).toBe('INVALID_CREDENTIALS');
+    expect((await signIn().expect(401)).body.code).toBe('MFA_REQUIRED');
+    expect((await signIn(wrong()).expect(401)).body.code).toBe('WRONG_CODE');
+    const good = code(0);
+    const answers = await Promise.all([signIn(good), signIn(good)]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 401]);
+    expect((await signIn(good).expect(401)).body.code).toBe('CODE_USED');
+  });
+  it('locks after five wrong codes sent at once, except for recovery codes', async () => {
+    const [recovery] = await turnOn();
+    const guesses = await Promise.all(Array.from({ length: 5 }, () => signIn(wrong())));
+    expect(guesses.map((g) => g.status).sort()).toEqual([401, 401, 401, 401, 429]);
+    expect((await signIn(code(0)).expect(429)).body.code).toBe('CODES_LOCKED');
+    await signIn(recovery!.toLowerCase()).expect(200);
+    expect((await status()).recoveryCodesLeft).toBe(9);
+    await signIn(recovery).expect(401);
+  });
+  it('protects what allows more risk, but never stopping', async () => {
+    const [recovery] = await turnOn();
+    await prisma.$transaction((tx) => initPaperAccount(tx, accountId, '10000.00'));
+    const at = `accounts/${accountId}`;
+    const start = { password: PASSWORD, stopEpoch: 0 };
+    const refused = await post(`${at}/controls/start`, start).expect(403);
+    expect(refused.body.code).toBe('MFA_REQUIRED');
+    await post(`${at}/controls/start`, { ...start, code: recovery }).expect(403);
+    const limits = EXAMPLE_RISK_POLICY;
+    await post(`${at}/risk-policies`, { password: PASSWORD, limits }).expect(403);
+    await post(`${at}/controls/halt`, {}).expect(200);
+    const review = { password: PASSWORD, note: 'Looked into it.' };
+    await post(`${at}/controls/review`, review).expect(403);
+    expect((await prisma.controlState.findFirstOrThrow()).status).toBe('HALTED');
+    await post(`${at}/controls/review`, { ...review, code: code(0) }).expect(200);
+    // Past the code, the usual checks still apply.
+    const ready = { password: PASSWORD, stopEpoch: 2, code: code(1) };
+    expect((await post(`${at}/controls/start`, ready).expect(409)).body.code).toBe('NOT_READY');
+    expect(await prisma.orderIntent.count()).toBe(0);
+  });
+  it('is turned off with the password and a code, and all of it is recorded', async () => {
+    const [recovery] = await turnOn();
+    await post('auth/mfa/disable', { password: PASSWORD }).expect(403);
+    await post('auth/mfa/disable', { password: PASSWORD, code: recovery }).expect(204);
+    await signIn().expect(200);
+    expect(await eventTypes()).toEqual([
+      'auth.login',
+      'auth.mfa_enabled',
+      'auth.recovery_code_used',
+      'auth.mfa_disabled',
+      'auth.login',
+    ]);
+  });
+  it('refuses, rather than skips, a secret it cannot read', async () => {
+    await turnOn();
+    await prisma.userMfa.updateMany({ data: { secret: Buffer.alloc(48).toString('base64url') } });
+    await signIn(code(0)).expect(500);
+  });
+});
+
 describe('controls', () => {
   let cookie: string;
   const post = (path: string, body: object = {}, id = accountId) =>
@@ -657,6 +792,41 @@ describe('controls', () => {
       'CONSECUTIVE_LOSSES',
     ]);
     expect(body.ledger).toMatchObject({ dailyLossPct: '3.50', drawdownPct: '3.50' });
+  });
+  it('says when losses leave too little room for the smallest lot', async () => {
+    const check = (at: number, over: object = {}) =>
+      prisma.$transaction(async (tx) => {
+        // Only the check matters here, not the decision it belongs to.
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.riskCheck.create({
+          data: {
+            accountId,
+            decisionId: randomUUID(),
+            policyId: randomUUID(),
+            verdict: 'REJECTED',
+            reasons: ['BELOW_MIN_LOT'],
+            budget: 8,
+            inputs: {},
+            createdAt: new Date(at),
+            ...over,
+          },
+        });
+      });
+    await ready();
+    await check(1000);
+    const calm = { nextTradeRisk: '25.00', squeezedBy: null, tooLargeSince: 0 };
+    expect((await risk()).ledger).toMatchObject(calm);
+    await prisma.riskLedger.updateMany({ data: { baselineEquity: 9708, equity: 9708 } });
+    const tight = { nextTradeRisk: '8.00', squeezedBy: 'DRAWDOWN_LIMIT' };
+    expect((await risk()).ledger).toMatchObject({ ...tight, tooLargeSince: 1 });
+    await check(2000, { verdict: 'APPROVED', reasons: [] });
+    expect((await risk()).ledger).toMatchObject({ ...tight, tooLargeSince: 0 });
+    await check(3000);
+    await check(4000, { reasons: ['POSITION_OPEN', 'BELOW_MIN_LOT'] });
+    const body = await risk();
+    expect(body.ledger).toMatchObject({ ...tight, tooLargeSince: 1 });
+    // No limit has been reached, so nothing else would say why there are no trades.
+    expect(body.blockers).toEqual(['MARKET_NOT_FRESH']);
   });
   it('pauses and halts without a password, moving the epoch, once each', async () => {
     await setRunning();

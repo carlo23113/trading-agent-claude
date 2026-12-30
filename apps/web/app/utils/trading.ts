@@ -63,13 +63,31 @@ export function codeText(code: string): string {
 }
 export const codesText = (codes: readonly string[]): string => codes.map(codeText).join(' ');
 
+/** Losses left so little room that proposals are refused for size, without any halt. */
+export const isStalled = (risk: Risk): boolean => (risk.ledger?.tooLargeSince ?? 0) > 0;
+export function stallText({ ledger }: Risk): string {
+  if (!ledger) return '';
+  const n = ledger.tooLargeSince;
+  const refused = `${n} ${n === 1 ? 'proposal has' : 'proposals have'} been refused since the last approved one.`;
+  const [limit, next] =
+    ledger.squeezedBy === 'DAILY_LOSS_LIMIT'
+      ? ['daily loss', 'The daily allowance is renewed tomorrow.']
+      : [
+          'drawdown',
+          'This does not end by itself. If you decide to go on, halt the account and review it, which measures drawdown from the current equity.',
+        ];
+  return `Losses have used up most of the ${limit} limit. A new trade may risk $${ledger.nextTradeRisk}, which was too little for even the smallest size. ${refused} ${next}`;
+}
+
 /** Null means unknown, which must never read as paused or running. */
 export function runText(risk: Risk | null): string {
   if (!risk) return 'Entry state unknown.';
-  if (risk.runState === 'RUNNING')
-    return risk.workerActive
-      ? 'New entries are running.'
-      : 'Entries are on, but the worker is not running.';
+  if (risk.runState === 'RUNNING') {
+    if (!risk.workerActive) return 'Entries are on, but the worker is not running.';
+    return isStalled(risk)
+      ? 'Entries are on, but losses leave too little room to trade.'
+      : 'New entries are running.';
+  }
   return risk.runState === 'HALTED' ? 'Halted. No new entries.' : 'New entries are paused.';
 }
 
